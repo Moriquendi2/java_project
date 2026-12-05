@@ -39,6 +39,7 @@ public final class DemoParkingControlService implements ParkingControlService {
     private final SnapshotStore snapshotStore;
     private final Clock clock;
     private final DeviceGateway devices;
+    private final java.util.Map<String, Integer> capacityBands = new java.util.HashMap<>();
 
     /**
      * 中文：注入数据仓库、快照存储、统一时钟和设备适配器。
@@ -53,15 +54,39 @@ public final class DemoParkingControlService implements ParkingControlService {
         this.devices = devices;
     }
 
+    /** Exposes immutable layout data through the business boundary. 中文：通过业务边界提供不可变布局资料。 */
+    @Override public mia.parking.core.domain.AirportLayout getAirportLayout() { return repository.loadAirportLayout(); }
+
+    /** Exposes business sessions rather than simulator-only trips. 中文：提供业务会话，而非仅模拟器的行程。 */
+    @Override public synchronized List<ParkingSession> getActiveSessions() { return repository.loadActiveSessions(); }
+
     /**
      * 中文：处理入场请求、分配符合条件的车位并创建停车会话。
      */
     @Override
     public synchronized EntryResult handleEntry(EntryRequest request) {
-        Optional<ParkingSpace> available = repository.loadSpaces().stream()
+        if (request == null || request.plate() == null || request.plate().isBlank()
+                || repository.findActiveSessionByPlate(request.plate()).isPresent()) {
+            return new EntryResult(false, null, null, null, "A unique license plate is required.");
+        }
+        var layout = getAirportLayout();
+        if (layout.gates().stream().noneMatch(g -> g.id().equals(request.entryGateId()) && g.entryAllowed())
+                || (request.terminalId() != null && !request.terminalId().isBlank()
+                    && layout.terminals().stream().noneMatch(t -> t.id().equals(request.terminalId())))) {
+            return new EntryResult(false, null, null, null, "Unknown destination or entry gate.");
+        }
+        List<ParkingSpace> spaces = repository.loadSpaces();
+        java.util.Set<String> closedZones = getDashboardSnapshot().zones().stream()
+                .filter(zone -> zone.occupiedSpaces() * 100L >= zone.totalSpaces() * 90L)
+                .map(ZoneSnapshot::zoneId).collect(Collectors.toSet());
+        Optional<ParkingSpace> available = spaces.stream()
                 .filter(space -> space.enabled() && space.status() == ParkingSpaceStatus.FREE)
+                .filter(space -> !closedZones.contains(space.zoneId()))
+                .filter(space -> layout.reachable(request.entryGateId(), space.id(), true))
                 .filter(space -> !request.accessibleSpaceRequired() || space.accessible())
                 .filter(space -> !request.chargingSpaceRequired() || space.charging())
+                .sorted(java.util.Comparator.comparingInt(space ->
+                        space.zoneId().equals(request.preferredZoneId()) ? 0 : 1))
                 .findFirst();
         if (available.isEmpty()) {
             return new EntryResult(false, null, null, null, "No matching space is available.");
@@ -73,6 +98,7 @@ public final class DemoParkingControlService implements ParkingControlService {
         repository.saveSpace(withSpaceState(space, ParkingSpaceStatus.RESERVED, request.plate(), true));
         repository.saveSession(new ParkingSession(sessionId, request, space.id(), null,
                 now, null, null, null, null));
+        updateCapacityAlerts();
         devices.setGateOpen(request.entryGateId(), true);
         return new EntryResult(true, sessionId, space.id(), "Follow signs to " + space.label(), "Assigned.");
     }
@@ -93,6 +119,7 @@ public final class DemoParkingControlService implements ParkingControlService {
             repository.saveSpace(withSpaceState(space, ParkingSpaceStatus.DISABLED, space.assignedPlate(), false));
             devices.setSpaceEnabled(space.id(), false);
             saveIncident(Incident.Type.DEVICE_FAILURE, "Space device reported a failure.", space, event.plate());
+            updateCapacityAlerts();
             return;
         }
 
@@ -103,6 +130,10 @@ public final class DemoParkingControlService implements ParkingControlService {
         ParkingSession session = active.get();
         Instant occurredAt = event.occurredAt() == null ? clock.now() : event.occurredAt();
         if (event.type() == SpaceEvent.Type.ARRIVAL) {
+            if (!space.enabled() || session.parkedAt() != null
+                    || (space.assignedPlate() != null && !space.assignedPlate().equalsIgnoreCase(event.plate()))) {
+                return;
+            }
             boolean assigned = session.assignedSpaceId().equals(space.id());
             repository.saveSpace(withSpaceState(space,
                     assigned ? ParkingSpaceStatus.OCCUPIED : ParkingSpaceStatus.MISPARKED,
@@ -112,16 +143,19 @@ public final class DemoParkingControlService implements ParkingControlService {
                         .filter(candidate -> candidate.id().equals(session.assignedSpaceId()))
                         .findFirst()
                         .ifPresent(candidate -> repository.saveSpace(
-                                withSpaceState(candidate, ParkingSpaceStatus.FREE, null, candidate.enabled())));
+                                withSpaceState(candidate, candidate.enabled() ? ParkingSpaceStatus.FREE : ParkingSpaceStatus.DISABLED, null, candidate.enabled())));
                 saveIncident(Incident.Type.MISPARKING, "Vehicle parked in an unassigned space.", space, event.plate());
             }
             repository.saveSession(new ParkingSession(session.id(), session.entry(), session.assignedSpaceId(),
                     space.id(), session.enteredAt(), occurredAt, null, null, null));
         } else {
-            repository.saveSpace(withSpaceState(space, ParkingSpaceStatus.FREE, null, true));
+            if (!space.id().equals(session.actualSpaceId()) || session.leftSpaceAt() != null) return;
+            repository.saveSpace(withSpaceState(space,
+                    space.enabled() ? ParkingSpaceStatus.FREE : ParkingSpaceStatus.DISABLED, null, space.enabled()));
             repository.saveSession(new ParkingSession(session.id(), session.entry(), session.assignedSpaceId(),
                     session.actualSpaceId(), session.enteredAt(), session.parkedAt(), occurredAt, null, null));
         }
+        updateCapacityAlerts();
     }
 
     /**
@@ -135,8 +169,12 @@ public final class DemoParkingControlService implements ParkingControlService {
         }
 
         ParkingSession session = active.get();
+        if (session.parkedAt() == null || session.leftSpaceAt() == null
+                || !getAirportLayout().reachable(request.exitGateId(), session.actualSpaceId(), false)) {
+            return new SettlementResult(session.id(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, false, false);
+        }
         Instant now = clock.now();
-        Duration duration = Duration.between(session.enteredAt(), now);
+        Duration duration = Duration.between(session.parkedAt(), session.leftSpaceAt());
         long billableHours = Math.max(1, (duration.toMinutes() + 59) / 60);
         // Demonstration rate only; the parking owner implements the rates from description.md.
         BigDecimal fee = BigDecimal.valueOf(billableHours).multiply(BigDecimal.TEN);
@@ -145,11 +183,11 @@ public final class DemoParkingControlService implements ParkingControlService {
         repository.saveSession(new ParkingSession(session.id(), session.entry(), session.assignedSpaceId(),
                 session.actualSpaceId(), session.enteredAt(), session.parkedAt(), session.leftSpaceAt(), now, duration));
         repository.loadSpaces().stream()
-                .filter(space -> space.id().equals(session.assignedSpaceId())
-                        || space.id().equals(session.actualSpaceId()))
+                .filter(space -> request.plate().equalsIgnoreCase(space.assignedPlate()))
                 .forEach(space -> repository.saveSpace(withSpaceState(space,
                         space.enabled() ? ParkingSpaceStatus.FREE : ParkingSpaceStatus.DISABLED,
                         null, space.enabled())));
+        updateCapacityAlerts();
         devices.setGateOpen(request.exitGateId(), true);
         return result;
     }
@@ -158,19 +196,17 @@ public final class DemoParkingControlService implements ParkingControlService {
      * 中文：汇总车位、分区和近期事件供仪表盘显示。
      */
     @Override
-    public DashboardSnapshot getDashboardSnapshot() {
+    public synchronized DashboardSnapshot getDashboardSnapshot() {
         List<ParkingSpace> spaces = repository.loadSpaces();
-        List<ZoneSnapshot> zones = spaces.stream().collect(Collectors.groupingBy(
-                        ParkingSpace::zoneId, java.util.TreeMap::new, Collectors.toList()))
-                .entrySet().stream()
-                .map(entry -> new ZoneSnapshot(entry.getKey(), entry.getValue().size(),
-                        (int) entry.getValue().stream()
-                                .filter(space -> space.status() != ParkingSpaceStatus.FREE
-                                        && space.status() != ParkingSpaceStatus.DISABLED)
-                                .count()))
-                .toList();
+        var grouped = spaces.stream().collect(Collectors.groupingBy(ParkingSpace::zoneId));
+        List<ZoneSnapshot> zones = getAirportLayout().zones().stream().map(zone -> {
+            List<ParkingSpace> entries = grouped.getOrDefault(zone.id(), List.of());
+            int used = (int) entries.stream().filter(space -> space.status() != ParkingSpaceStatus.FREE
+                    && space.status() != ParkingSpaceStatus.DISABLED).count();
+            return new ZoneSnapshot(zone.id(), entries.size(), used);
+        }).toList();
         return new DashboardSnapshot(clock.now(), zones, spaces,
-                repository.loadRecentIncidents(10), repository.loadActiveSessions().size());
+                repository.loadRecentIncidents(Integer.MAX_VALUE), repository.loadActiveSessions().size());
     }
 
     @Override
@@ -191,12 +227,21 @@ public final class DemoParkingControlService implements ParkingControlService {
     @Override
     public synchronized void setSpaceEnabled(String spaceId, boolean enabled) {
         repository.loadSpaces().stream().filter(space -> space.id().equals(spaceId)).findFirst().ifPresent(space -> {
-            ParkingSpaceStatus status = enabled
-                    ? (space.status() == ParkingSpaceStatus.DISABLED ? ParkingSpaceStatus.FREE : space.status())
-                    : ParkingSpaceStatus.DISABLED;
+            ParkingSpaceStatus status = ParkingSpaceStatus.DISABLED;
+            if (enabled) {
+                Optional<ParkingSession> active = repository.loadActiveSessions().stream()
+                        .filter(session -> session.leftSpaceAt() == null && (space.id().equals(session.actualSpaceId())
+                                || (session.parkedAt() == null && space.id().equals(session.assignedSpaceId()))))
+                        .findFirst();
+                status = active.map(session -> session.parkedAt() == null ? ParkingSpaceStatus.RESERVED
+                        : !space.id().equals(session.assignedSpaceId()) ? ParkingSpaceStatus.MISPARKED
+                        : ParkingSpaceStatus.OCCUPIED).orElse(ParkingSpaceStatus.FREE);
+            }
             repository.saveSpace(withSpaceState(space, status, space.assignedPlate(), enabled));
             devices.setSpaceEnabled(spaceId, enabled);
         });
+        checkTimeouts();
+        updateCapacityAlerts();
     }
 
     /**
@@ -233,12 +278,44 @@ public final class DemoParkingControlService implements ParkingControlService {
         snapshotStore.load().ifPresent(repository::restoreState);
     }
 
-    /**
-     * 中文：保存一条运营事件。
-     */
-    /**
-     * 中文：创建并保存运营事件。
-     */
+    /** Updates overdue states once per continuous stay. 中文：按实际停入时刻检测超时，每次连续停车只发布一次。 */
+    @Override
+    public synchronized void checkTimeouts() {
+        for (ParkingSession session : repository.loadActiveSessions()) {
+            if (session.parkedAt() == null || session.leftSpaceAt() != null) continue;
+            Duration allowed = session.entry().expectedDuration() == null
+                    ? Duration.ofMinutes(1439) : session.entry().expectedDuration();
+            if (!clock.now().isAfter(session.parkedAt().plus(allowed))) continue;
+            ParkingSpace space = getSpaceDetails(session.actualSpaceId()).orElse(null);
+            if (space == null) continue;
+            if (space.enabled() && space.status() != ParkingSpaceStatus.OVERDUE) {
+                repository.saveSpace(withSpaceState(space, ParkingSpaceStatus.OVERDUE, space.assignedPlate(), true));
+            }
+            boolean reported = repository.loadRecentIncidents(Integer.MAX_VALUE).stream()
+                    .anyMatch(incident -> incident.type() == Incident.Type.PARKING_TIMEOUT
+                            && session.entry().plate().equals(incident.plate())
+                            && !incident.occurredAt().isBefore(session.parkedAt()));
+            if (!reported) saveIncident(Incident.Type.PARKING_TIMEOUT, "PARKING_TIMEOUT", space, session.entry().plate());
+        }
+    }
+
+    /** Publishes capacity crossings independently of UI navigation. 中文：在核心中发布容量越线告警，下降后重新布防。 */
+    private void updateCapacityAlerts() {
+        for (ZoneSnapshot zone : getDashboardSnapshot().zones()) {
+            int band = zone.occupancyPercent() >= 90 ? 90 : zone.occupancyPercent() >= 80 ? 80 : 0;
+            int previous = capacityBands.getOrDefault(zone.zoneId(), 0);
+            if (zone.totalSpaces() == 0) continue;
+            ParkingSpace representative = getSpaces(zone.zoneId()).getFirst();
+            for (int threshold : new int[]{80, 90}) {
+                if (previous < threshold && band >= threshold) {
+                    saveIncident(Incident.Type.CAPACITY_WARNING, "CAPACITY_" + threshold, representative, null);
+                }
+            }
+            capacityBands.put(zone.zoneId(), band);
+        }
+    }
+
+    /** Saves a business incident. 中文：保存一条业务告警或巡逻事件。 */
     private void saveIncident(Incident.Type type, String message, ParkingSpace space, String plate) {
         repository.saveIncident(new Incident(UUID.randomUUID().toString(), type, message,
                 space == null ? null : space.zoneId(), space == null ? null : space.id(), plate,

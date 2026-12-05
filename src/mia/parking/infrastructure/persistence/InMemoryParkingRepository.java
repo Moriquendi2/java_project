@@ -1,7 +1,6 @@
 /* Team 7: Hao Yang, Zexuan Li, Haolin Chen. */
 package mia.parking.infrastructure.persistence;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,8 +11,6 @@ import java.util.Optional;
 import mia.parking.core.domain.Incident;
 import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.ParkingSpace;
-import mia.parking.core.domain.ParkingSpaceCategory;
-import mia.parking.core.domain.ParkingSpaceStatus;
 import mia.parking.core.domain.ParkingStateSnapshot;
 import mia.parking.core.domain.ParkingStatistics;
 import mia.parking.core.domain.SettlementResult;
@@ -27,26 +24,34 @@ public final class InMemoryParkingRepository implements ParkingRepository {
     private final Map<String, ParkingSession> sessions = new LinkedHashMap<>();
     private final List<Incident> incidents = new ArrayList<>();
     private final List<SettlementResult> settlements = new ArrayList<>();
+    private final mia.parking.core.port.Clock clock;
+    private final mia.parking.core.domain.AirportLayout layout;
 
-    /**
-     * 中文：创建开发演示所需的分区和车位样例。
-     */
+    /** Creates the default demonstration fixture. 中文：创建默认演示样例。 */
     public InMemoryParkingRepository() {
-        addZone("A", 4);
-        addZone("B", 4);
-        addZone("C", 4);
+        this(mia.parking.simulation.scenario.DemoAirports.mia(), Instant::now);
     }
 
-    /**
-     * 中文：创建指定数量的分区样例车位。
-     */
-    private void addZone(String zoneId, int count) {
-        for (int index = 1; index <= count; index++) {
-            String id = zoneId + String.format("%02d", index);
-            spaces.put(id, new ParkingSpace(id, zoneId, id, ParkingSpaceCategory.GENERAL,
-                    false, index == 1, true, ParkingSpaceStatus.FREE, null));
-        }
+    /** Keeps legacy checks compatible at the sample boundary. 中文：在样例边界兼容旧检查入口。 */
+    public InMemoryParkingRepository(List<ParkingSpace> initialSpaces, mia.parking.core.port.Clock clock) {
+        this(mia.parking.simulation.scenario.DemoAirports.fromSpaces(initialSpaces, null), initialSpaces, clock);
     }
+
+    /** Seeds an explicit airport and the shared clock. 中文：注入明确的机场布局及统一时钟。 */
+    public InMemoryParkingRepository(mia.parking.core.domain.AirportLayout layout, mia.parking.core.port.Clock clock) {
+        this(layout, layout.initialSpaces(), clock);
+    }
+
+    /** Copies operational records independently from reference definitions. 中文：把运行记录与静态定义分开复制。 */
+    private InMemoryParkingRepository(mia.parking.core.domain.AirportLayout layout, List<ParkingSpace> initialSpaces,
+                                      mia.parking.core.port.Clock clock) {
+        this.layout = java.util.Objects.requireNonNull(layout);
+        this.clock = java.util.Objects.requireNonNull(clock);
+        initialSpaces.forEach(space -> spaces.put(space.id(), space));
+    }
+
+    /** Returns this repository's immutable reference data. 中文：返回仓库的不可变基础资料。 */
+    @Override public mia.parking.core.domain.AirportLayout loadAirportLayout() { return layout; }
 
     @Override
     public synchronized List<ParkingSpace> loadSpaces() {
@@ -128,15 +133,8 @@ public final class InMemoryParkingRepository implements ParkingRepository {
      */
     @Override
     public synchronized ParkingStatistics loadStatistics(Instant from, Instant to) {
-        int completed = (int) sessions.values().stream()
-                .filter(session -> session.exitedAt() != null)
-                .count();
-        double occupancy = spaces.isEmpty() ? 0 : spaces.values().stream()
-                .filter(space -> space.status() != ParkingSpaceStatus.FREE
-                        && space.status() != ParkingSpaceStatus.DISABLED)
-                .count() * 100.0 / spaces.size();
-        return new ParkingStatistics(from, to, completed, occupancy, Map.of(),
-                Duration.ZERO, Duration.ZERO);
+        return RuntimeStatistics.calculate(from, to, clock.now(), List.copyOf(spaces.values()),
+                List.copyOf(sessions.values()));
     }
 
 }

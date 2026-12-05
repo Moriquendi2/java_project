@@ -15,6 +15,9 @@ import mia.parking.core.domain.SettlementResult;
  * 中文：定义停车业务的数据读取、保存和状态恢复接口。
  */
 public interface ParkingRepository {
+    /** Loads airport reference data after initialization. 中文：读取初始化后保存的机场基础资料。 */
+    mia.parking.core.domain.AirportLayout loadAirportLayout();
+
     List<ParkingSpace> loadSpaces();
 
     List<ParkingSession> loadActiveSessions();

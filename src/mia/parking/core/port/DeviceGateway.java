@@ -18,4 +18,7 @@ public interface DeviceGateway {
     void setSpaceEnabled(String spaceId, boolean enabled);
 
     List<DeviceSpaceStatus> querySpaceStatus();
+
+    /** Returns individual devices and their current health. 中文：返回各个设备及其当前健康状态。 */
+    List<DeviceSnapshot> queryDevices();
 }

@@ -18,6 +18,12 @@ import mia.parking.core.domain.SpaceEvent;
  * 中文：定义控制中心和模拟设备调用的停车业务操作。
  */
 public interface ParkingControlService {
+    /** Returns immutable airport reference data. 中文：返回不可变机场基础资料。 */
+    mia.parking.core.domain.AirportLayout getAirportLayout();
+
+    /** Returns sessions from the business source, including non-simulated visits. 中文：读取业务会话，包含非模拟器创建的车辆。 */
+    List<mia.parking.core.domain.ParkingSession> getActiveSessions();
+
     /** Creates a session and reserves a space, or returns an unaccepted result.
      * 中文：处理入场请求、分配符合条件的车位并创建停车会话。
      */
@@ -27,6 +33,9 @@ public interface ParkingControlService {
      * 中文：根据设备消息更新车位和停车会话状态。
      */
     void handleSpaceEvent(SpaceEvent event);
+
+    /** Checks parked sessions against the shared clock. 中文：按统一时钟检查停车超时并更新核心状态。 */
+    void checkTimeouts();
 
     /** Closes the active plate session and returns the payment and gate decision.
      * 中文：结算停车费用、结束会话并返回出口放行决定。

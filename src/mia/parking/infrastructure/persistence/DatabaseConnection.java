@@ -26,13 +26,17 @@ public final class DatabaseConnection {
      * 中文：读取本地数据库配置并创建 JDBC 连接。
      */
     public static Connection open() throws IOException, SQLException {
-        if (!Files.isRegularFile(CONFIG_PATH)) {
-            throw new IOException("Missing " + CONFIG_PATH
+        return open(CONFIG_PATH);
+    }
+
+    public static Connection open(Path config) throws IOException, SQLException {
+        if (!Files.isRegularFile(config)) {
+            throw new IOException("Missing " + config
                     + ". Copy files/database.properties.example and set your local MySQL credentials.");
         }
 
         Properties properties = new Properties();
-        try (InputStream input = Files.newInputStream(CONFIG_PATH)) {
+        try (InputStream input = Files.newInputStream(config)) {
             properties.load(input);
         }
 

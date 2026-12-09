@@ -62,6 +62,18 @@ public interface ParkingRepository {
      */
     void saveSettlement(SettlementResult settlement);
 
+    /** Records a refused or failed settlement attempt with the requested route. */
+    default void saveSettlementAttempt(SettlementResult settlement, String method, Instant at) {
+        saveSettlement(settlement);
+    }
+
+    /** Saves an exit and its settlement before publishing the new cache state. */
+    default void saveExit(ParkingSession session, SettlementResult settlement, String gate, String method,
+                          List<ParkingSpace> spaces, List<Incident> incidents) {
+        saveSettlement(settlement);
+        saveTransition(session, spaces, incidents);
+    }
+
     /**
      * Merges restored running data; completed database history must be retained.
      * 中文：合并恢复的运行数据；必须保留数据库中已结束的历史记录。

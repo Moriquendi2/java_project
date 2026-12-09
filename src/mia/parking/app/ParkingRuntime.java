@@ -8,6 +8,10 @@ import mia.parking.core.port.DeviceSpaceStatus;
 import mia.parking.core.domain.AirportLayout;
 import mia.parking.core.domain.FlightInfo;
 import mia.parking.infrastructure.persistence.InMemoryParkingRepository;
+import mia.parking.infrastructure.persistence.JdbcParkingRepository;
+import mia.parking.infrastructure.persistence.SiteLayoutImporter;
+import mia.parking.core.port.ParkingRepository;
+import mia.parking.core.domain.ParkingSpaceStatus;
 import mia.parking.infrastructure.recovery.CacheBackupTask;
 import mia.parking.infrastructure.recovery.FileSnapshotStore;
 import mia.parking.infrastructure.time.SimulationClock;
@@ -28,29 +32,61 @@ public final class ParkingRuntime implements AutoCloseable {
      * 中文：读取本机场检查点，或初始化新的内存联调现场。
      */
     public ParkingRuntime(AirportLayout requested, Path directory, boolean restore, SimulationClock clock) {
-        String filename = requested.id().replaceAll("[^A-Za-z0-9_-]", "_") + ".snapshot";
+        this(requested, directory, restore, clock, null);
+    }
+
+    public ParkingRuntime(AirportLayout requested, Path directory, boolean restore, SimulationClock clock,
+                          JdbcParkingRepository database) {
+        String prefix = database == null ? "" : "mysql-";
+        String filename = prefix + requested.id().replaceAll("[^A-Za-z0-9_-]", "_") + ".snapshot";
         FileSnapshotStore store = new FileSnapshotStore(directory.resolve(filename));
         var saved = restore ? store.load() : java.util.Optional.<mia.parking.core.domain.ParkingStateSnapshot>empty();
         if (saved.isPresent() && saved.get().airportLayout() != null
                 && !requested.id().equals(saved.get().airportLayout().id()))
             throw new IllegalStateException("Checkpoint airport ID does not match the selected airport.");
-        layout = saved.isPresent() && saved.get().airportLayout() != null ? saved.get().airportLayout() : requested;
+        layout = database == null && saved.isPresent() && saved.get().airportLayout() != null
+                ? saved.get().airportLayout() : requested;
         if (saved.isPresent()) clock.restore(saved.get().savedAt());
-        InMemoryParkingRepository repository = new InMemoryParkingRepository(layout, clock);
-        if (!layout.terminals().isEmpty()) {
-            String terminal = layout.terminals().getFirst().id();
-            repository.putFlight(new FlightInfo("DEMO208", terminal, layout.name(), clock.now().plus(Duration.ofHours(1)), FlightInfo.Direction.DEPARTURE));
-            repository.putFlight(new FlightInfo("DEMO-LATE", terminal, layout.name(), clock.now().plus(Duration.ofHours(6)), FlightInfo.Direction.DEPARTURE));
-            repository.putFlight(new FlightInfo("DEMO-ARR", terminal, layout.name(), clock.now().plus(Duration.ofMinutes(30)), FlightInfo.Direction.ARRIVAL));
+        ParkingRepository repository;
+        if (database == null) {
+            InMemoryParkingRepository memory = new InMemoryParkingRepository(layout, clock);
+            repository = memory;
+            if (!layout.terminals().isEmpty()) {
+                String terminal = layout.terminals().getFirst().id();
+                memory.putFlight(new FlightInfo("DEMO208", terminal, layout.name(), clock.now().plus(Duration.ofHours(1)), FlightInfo.Direction.DEPARTURE));
+                memory.putFlight(new FlightInfo("DEMO-LATE", terminal, layout.name(), clock.now().plus(Duration.ofHours(6)), FlightInfo.Direction.DEPARTURE));
+                memory.putFlight(new FlightInfo("DEMO-ARR", terminal, layout.name(), clock.now().plus(Duration.ofMinutes(30)), FlightInfo.Direction.ARRIVAL));
+            }
+        } else {
+            repository = database;
+            database.lastActivity().filter(at -> at.isAfter(clock.now())).ifPresent(clock::restore);
         }
         devices = new SimulatedDeviceGateway();
         devices.configure(layout, clock);
         // The simulator has no external hardware process; rehydrate its saved physical reports first.
         // 中文：模拟器没有独立的现场硬件进程，先恢复已保存的物理报告，再由核心重新查询核对。
-        saved.ifPresent(checkpoint -> devices.restoreState(checkpoint.deviceStatuses().stream()
-                .map(s -> new DeviceSpaceStatus(s.spaceId(), s.enabled(), s.occupied(), s.plate())).toList(), checkpoint.devices()));
-        service = new DefaultParkingControlService(repository, store, clock, devices);
-        if (saved.isPresent()) service.restoreSnapshot();
+        if (database == null) {
+            saved.ifPresent(checkpoint -> devices.restoreState(checkpoint.deviceStatuses().stream()
+                    .map(s -> new DeviceSpaceStatus(s.spaceId(), s.enabled(), s.occupied(), s.plate())).toList(), checkpoint.devices()));
+        } else {
+            var occupants = database.loadActiveSessions().stream()
+                    .filter(s -> s.actualSpaceId() != null && s.leftSpaceAt() == null)
+                    .collect(java.util.stream.Collectors.toMap(s -> s.actualSpaceId(), s -> s.entry().plate()));
+            var reports = database.loadSpaces().stream().map(space -> {
+                String plate = occupants.get(space.id());
+                if (plate == null && space.status() == ParkingSpaceStatus.MISPARKED) {
+                    plate = space.assignedPlate();
+                }
+                return new DeviceSpaceStatus(space.id(), space.enabled(), plate != null, plate);
+            }).toList();
+            devices.restoreState(reports, saved.map(s -> s.devices()).orElseGet(java.util.List::of));
+        }
+        var tariff = database == null
+                ? SiteLayoutImporter.offlineTariff(ParkingApplication.applicationDirectory().resolve("files")
+                        .resolve(layout.id().equals("REG-02") ? "regional.xml" : "mia.xml"))
+                : database.loadTariff();
+        service = new DefaultParkingControlService(repository, store, clock, devices, tariff);
+        if (database == null && saved.isPresent()) service.restoreSnapshot();
         service.saveSnapshot();
         simulator = new ScenarioSimulator(service, devices, clock, layout);
         simulator.restoreActiveTrips();

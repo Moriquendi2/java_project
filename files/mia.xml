@@ -1,0 +1,707 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Team 7: Hao Yang, Zexuan Li, Haolin Chen. -->
+<airport id="MIA-01" name="MIA">
+    <terminal id="1" name="Hall 1"/>
+    <terminal id="2" name="Hall 2"/>
+    <terminal id="3" name="Hall 3"/>
+    <terminal id="4" name="Hall 4"/>
+    <terminal id="5" name="Hall 5"/>
+    <terminal id="6" name="Hall 6"/>
+    <gate id="WEST" name="WEST GATE" type="BOTH"/>
+    <gate id="EAST" name="EAST GATE" type="BOTH"/>
+    <gate id="SOUTH" name="SOUTH GATE" type="BOTH"/>
+    <zone id="A" name="Zone A" terminals="1 2">
+        <group aisle="X" start="1" count="5" category="GENERAL">
+            <walk terminal="1" metres="110"/>
+            <walk terminal="2" metres="110"/>
+            <drive gate="WEST" metres="170"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="X" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="1" metres="160"/>
+            <walk terminal="2" metres="160"/>
+            <drive gate="WEST" metres="220"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="420"/>
+        </group>
+        <group aisle="X" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="1" metres="170"/>
+            <walk terminal="2" metres="170"/>
+            <drive gate="WEST" metres="230"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="430"/>
+        </group>
+        <group aisle="X" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="1" metres="180"/>
+            <walk terminal="2" metres="180"/>
+            <drive gate="WEST" metres="240"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="440"/>
+        </group>
+        <group aisle="X" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="1" metres="190"/>
+            <walk terminal="2" metres="190"/>
+            <drive gate="WEST" metres="250"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="450"/>
+        </group>
+        <group aisle="X" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="1" metres="200"/>
+            <walk terminal="2" metres="200"/>
+            <drive gate="WEST" metres="260"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="460"/>
+        </group>
+        <group aisle="X" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="1" metres="210"/>
+            <walk terminal="2" metres="210"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="470"/>
+        </group>
+        <group aisle="X" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="1" metres="220"/>
+            <walk terminal="2" metres="220"/>
+            <drive gate="WEST" metres="280"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="480"/>
+        </group>
+        <group aisle="Y" start="1" count="5" category="GENERAL">
+            <walk terminal="1" metres="110"/>
+            <walk terminal="2" metres="110"/>
+            <drive gate="WEST" metres="170"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="Y" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="1" metres="160"/>
+            <walk terminal="2" metres="160"/>
+            <drive gate="WEST" metres="220"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="420"/>
+        </group>
+        <group aisle="Y" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="1" metres="170"/>
+            <walk terminal="2" metres="170"/>
+            <drive gate="WEST" metres="230"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="430"/>
+        </group>
+        <group aisle="Y" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="1" metres="180"/>
+            <walk terminal="2" metres="180"/>
+            <drive gate="WEST" metres="240"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="440"/>
+        </group>
+        <group aisle="Y" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="1" metres="190"/>
+            <walk terminal="2" metres="190"/>
+            <drive gate="WEST" metres="250"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="450"/>
+        </group>
+        <group aisle="Y" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="1" metres="200"/>
+            <walk terminal="2" metres="200"/>
+            <drive gate="WEST" metres="260"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="460"/>
+        </group>
+        <group aisle="Y" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="1" metres="210"/>
+            <walk terminal="2" metres="210"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="470"/>
+        </group>
+        <group aisle="Y" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="1" metres="220"/>
+            <walk terminal="2" metres="220"/>
+            <drive gate="WEST" metres="280"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="480"/>
+        </group>
+        <group aisle="Z" start="1" count="5" category="GENERAL">
+            <walk terminal="1" metres="110"/>
+            <walk terminal="2" metres="110"/>
+            <drive gate="WEST" metres="170"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="Z" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="1" metres="160"/>
+            <walk terminal="2" metres="160"/>
+            <drive gate="WEST" metres="220"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="420"/>
+        </group>
+        <group aisle="Z" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="1" metres="170"/>
+            <walk terminal="2" metres="170"/>
+            <drive gate="WEST" metres="230"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="430"/>
+        </group>
+        <group aisle="Z" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="1" metres="180"/>
+            <walk terminal="2" metres="180"/>
+            <drive gate="WEST" metres="240"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="440"/>
+        </group>
+        <group aisle="Z" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="1" metres="190"/>
+            <walk terminal="2" metres="190"/>
+            <drive gate="WEST" metres="250"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="450"/>
+        </group>
+        <group aisle="Z" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="1" metres="200"/>
+            <walk terminal="2" metres="200"/>
+            <drive gate="WEST" metres="260"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="460"/>
+        </group>
+        <group aisle="Z" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="1" metres="210"/>
+            <walk terminal="2" metres="210"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="470"/>
+        </group>
+        <group aisle="Z" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="1" metres="220"/>
+            <walk terminal="2" metres="220"/>
+            <drive gate="WEST" metres="280"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="480"/>
+        </group>
+        <group aisle="W" start="1" count="5" category="GENERAL">
+            <walk terminal="1" metres="110"/>
+            <walk terminal="2" metres="110"/>
+            <drive gate="WEST" metres="170"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="W" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="1" metres="160"/>
+            <walk terminal="2" metres="160"/>
+            <drive gate="WEST" metres="220"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="420"/>
+        </group>
+        <group aisle="W" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="1" metres="170"/>
+            <walk terminal="2" metres="170"/>
+            <drive gate="WEST" metres="230"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="430"/>
+        </group>
+        <group aisle="W" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="1" metres="180"/>
+            <walk terminal="2" metres="180"/>
+            <drive gate="WEST" metres="240"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="440"/>
+        </group>
+        <group aisle="W" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="1" metres="190"/>
+            <walk terminal="2" metres="190"/>
+            <drive gate="WEST" metres="250"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="450"/>
+        </group>
+        <group aisle="W" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="1" metres="200"/>
+            <walk terminal="2" metres="200"/>
+            <drive gate="WEST" metres="260"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="460"/>
+        </group>
+        <group aisle="W" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="1" metres="210"/>
+            <walk terminal="2" metres="210"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="470"/>
+        </group>
+        <group aisle="W" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="1" metres="220"/>
+            <walk terminal="2" metres="220"/>
+            <drive gate="WEST" metres="280"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="480"/>
+        </group>
+    </zone>
+    <zone id="B" name="Zone B" terminals="3 4">
+        <group aisle="X" start="1" count="5" category="GENERAL">
+            <walk terminal="3" metres="145"/>
+            <walk terminal="4" metres="145"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="170"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="X" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="3" metres="195"/>
+            <walk terminal="4" metres="195"/>
+            <drive gate="WEST" metres="320"/>
+            <drive gate="EAST" metres="220"/>
+            <drive gate="SOUTH" metres="320"/>
+        </group>
+        <group aisle="X" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="3" metres="205"/>
+            <walk terminal="4" metres="205"/>
+            <drive gate="WEST" metres="330"/>
+            <drive gate="EAST" metres="230"/>
+            <drive gate="SOUTH" metres="330"/>
+        </group>
+        <group aisle="X" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="3" metres="215"/>
+            <walk terminal="4" metres="215"/>
+            <drive gate="WEST" metres="340"/>
+            <drive gate="EAST" metres="240"/>
+            <drive gate="SOUTH" metres="340"/>
+        </group>
+        <group aisle="X" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="3" metres="225"/>
+            <walk terminal="4" metres="225"/>
+            <drive gate="WEST" metres="350"/>
+            <drive gate="EAST" metres="250"/>
+            <drive gate="SOUTH" metres="350"/>
+        </group>
+        <group aisle="X" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="3" metres="235"/>
+            <walk terminal="4" metres="235"/>
+            <drive gate="WEST" metres="360"/>
+            <drive gate="EAST" metres="260"/>
+            <drive gate="SOUTH" metres="360"/>
+        </group>
+        <group aisle="X" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="3" metres="245"/>
+            <walk terminal="4" metres="245"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="X" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="3" metres="255"/>
+            <walk terminal="4" metres="255"/>
+            <drive gate="WEST" metres="380"/>
+            <drive gate="EAST" metres="280"/>
+            <drive gate="SOUTH" metres="380"/>
+        </group>
+        <group aisle="Y" start="1" count="5" category="GENERAL">
+            <walk terminal="3" metres="145"/>
+            <walk terminal="4" metres="145"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="170"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="Y" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="3" metres="195"/>
+            <walk terminal="4" metres="195"/>
+            <drive gate="WEST" metres="320"/>
+            <drive gate="EAST" metres="220"/>
+            <drive gate="SOUTH" metres="320"/>
+        </group>
+        <group aisle="Y" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="3" metres="205"/>
+            <walk terminal="4" metres="205"/>
+            <drive gate="WEST" metres="330"/>
+            <drive gate="EAST" metres="230"/>
+            <drive gate="SOUTH" metres="330"/>
+        </group>
+        <group aisle="Y" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="3" metres="215"/>
+            <walk terminal="4" metres="215"/>
+            <drive gate="WEST" metres="340"/>
+            <drive gate="EAST" metres="240"/>
+            <drive gate="SOUTH" metres="340"/>
+        </group>
+        <group aisle="Y" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="3" metres="225"/>
+            <walk terminal="4" metres="225"/>
+            <drive gate="WEST" metres="350"/>
+            <drive gate="EAST" metres="250"/>
+            <drive gate="SOUTH" metres="350"/>
+        </group>
+        <group aisle="Y" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="3" metres="235"/>
+            <walk terminal="4" metres="235"/>
+            <drive gate="WEST" metres="360"/>
+            <drive gate="EAST" metres="260"/>
+            <drive gate="SOUTH" metres="360"/>
+        </group>
+        <group aisle="Y" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="3" metres="245"/>
+            <walk terminal="4" metres="245"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="Y" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="3" metres="255"/>
+            <walk terminal="4" metres="255"/>
+            <drive gate="WEST" metres="380"/>
+            <drive gate="EAST" metres="280"/>
+            <drive gate="SOUTH" metres="380"/>
+        </group>
+        <group aisle="Z" start="1" count="5" category="GENERAL">
+            <walk terminal="3" metres="145"/>
+            <walk terminal="4" metres="145"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="170"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="Z" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="3" metres="195"/>
+            <walk terminal="4" metres="195"/>
+            <drive gate="WEST" metres="320"/>
+            <drive gate="EAST" metres="220"/>
+            <drive gate="SOUTH" metres="320"/>
+        </group>
+        <group aisle="Z" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="3" metres="205"/>
+            <walk terminal="4" metres="205"/>
+            <drive gate="WEST" metres="330"/>
+            <drive gate="EAST" metres="230"/>
+            <drive gate="SOUTH" metres="330"/>
+        </group>
+        <group aisle="Z" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="3" metres="215"/>
+            <walk terminal="4" metres="215"/>
+            <drive gate="WEST" metres="340"/>
+            <drive gate="EAST" metres="240"/>
+            <drive gate="SOUTH" metres="340"/>
+        </group>
+        <group aisle="Z" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="3" metres="225"/>
+            <walk terminal="4" metres="225"/>
+            <drive gate="WEST" metres="350"/>
+            <drive gate="EAST" metres="250"/>
+            <drive gate="SOUTH" metres="350"/>
+        </group>
+        <group aisle="Z" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="3" metres="235"/>
+            <walk terminal="4" metres="235"/>
+            <drive gate="WEST" metres="360"/>
+            <drive gate="EAST" metres="260"/>
+            <drive gate="SOUTH" metres="360"/>
+        </group>
+        <group aisle="Z" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="3" metres="245"/>
+            <walk terminal="4" metres="245"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="Z" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="3" metres="255"/>
+            <walk terminal="4" metres="255"/>
+            <drive gate="WEST" metres="380"/>
+            <drive gate="EAST" metres="280"/>
+            <drive gate="SOUTH" metres="380"/>
+        </group>
+        <group aisle="W" start="1" count="5" category="GENERAL">
+            <walk terminal="3" metres="145"/>
+            <walk terminal="4" metres="145"/>
+            <drive gate="WEST" metres="270"/>
+            <drive gate="EAST" metres="170"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="W" start="6" count="1" category="EMPLOYEE_RESERVED">
+            <walk terminal="3" metres="195"/>
+            <walk terminal="4" metres="195"/>
+            <drive gate="WEST" metres="320"/>
+            <drive gate="EAST" metres="220"/>
+            <drive gate="SOUTH" metres="320"/>
+        </group>
+        <group aisle="W" start="7" count="1" category="GENERAL" accessible="true" charging="true">
+            <walk terminal="3" metres="205"/>
+            <walk terminal="4" metres="205"/>
+            <drive gate="WEST" metres="330"/>
+            <drive gate="EAST" metres="230"/>
+            <drive gate="SOUTH" metres="330"/>
+        </group>
+        <group aisle="W" start="8" count="1" category="MOTORCYCLE">
+            <walk terminal="3" metres="215"/>
+            <walk terminal="4" metres="215"/>
+            <drive gate="WEST" metres="340"/>
+            <drive gate="EAST" metres="240"/>
+            <drive gate="SOUTH" metres="340"/>
+        </group>
+        <group aisle="W" start="9" count="1" category="COMMERCIAL">
+            <walk terminal="3" metres="225"/>
+            <walk terminal="4" metres="225"/>
+            <drive gate="WEST" metres="350"/>
+            <drive gate="EAST" metres="250"/>
+            <drive gate="SOUTH" metres="350"/>
+        </group>
+        <group aisle="W" start="10" count="1" category="AIRLINE_RESERVED">
+            <walk terminal="3" metres="235"/>
+            <walk terminal="4" metres="235"/>
+            <drive gate="WEST" metres="360"/>
+            <drive gate="EAST" metres="260"/>
+            <drive gate="SOUTH" metres="360"/>
+        </group>
+        <group aisle="W" start="11" count="1" category="PROFESSIONAL_TRANSPORT">
+            <walk terminal="3" metres="245"/>
+            <walk terminal="4" metres="245"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="370"/>
+        </group>
+        <group aisle="W" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="3" metres="255"/>
+            <walk terminal="4" metres="255"/>
+            <drive gate="WEST" metres="380"/>
+            <drive gate="EAST" metres="280"/>
+            <drive gate="SOUTH" metres="380"/>
+        </group>
+    </zone>
+    <zone id="C" name="Zone C" terminals="5 6">
+        <group aisle="X" start="1" count="5" category="GENERAL" longStay="true">
+            <walk terminal="5" metres="180"/>
+            <walk terminal="6" metres="180"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="170"/>
+        </group>
+        <group aisle="X" start="6" count="1" category="EMPLOYEE_RESERVED" longStay="true">
+            <walk terminal="5" metres="230"/>
+            <walk terminal="6" metres="230"/>
+            <drive gate="WEST" metres="420"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="220"/>
+        </group>
+        <group aisle="X" start="7" count="1" category="GENERAL" longStay="true" accessible="true" charging="true">
+            <walk terminal="5" metres="240"/>
+            <walk terminal="6" metres="240"/>
+            <drive gate="WEST" metres="430"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="230"/>
+        </group>
+        <group aisle="X" start="8" count="1" category="MOTORCYCLE" longStay="true">
+            <walk terminal="5" metres="250"/>
+            <walk terminal="6" metres="250"/>
+            <drive gate="WEST" metres="440"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="240"/>
+        </group>
+        <group aisle="X" start="9" count="1" category="COMMERCIAL" longStay="true">
+            <walk terminal="5" metres="260"/>
+            <walk terminal="6" metres="260"/>
+            <drive gate="WEST" metres="450"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="250"/>
+        </group>
+        <group aisle="X" start="10" count="1" category="AIRLINE_RESERVED" longStay="true">
+            <walk terminal="5" metres="270"/>
+            <walk terminal="6" metres="270"/>
+            <drive gate="WEST" metres="460"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="260"/>
+        </group>
+        <group aisle="X" start="11" count="1" category="PROFESSIONAL_TRANSPORT" longStay="true">
+            <walk terminal="5" metres="280"/>
+            <walk terminal="6" metres="280"/>
+            <drive gate="WEST" metres="470"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="X" start="12" count="1" category="GENERAL" longStay="true" charging="true">
+            <walk terminal="5" metres="290"/>
+            <walk terminal="6" metres="290"/>
+            <drive gate="WEST" metres="480"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="280"/>
+        </group>
+        <group aisle="Y" start="1" count="5" category="GENERAL" longStay="true">
+            <walk terminal="5" metres="180"/>
+            <walk terminal="6" metres="180"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="170"/>
+        </group>
+        <group aisle="Y" start="6" count="1" category="EMPLOYEE_RESERVED" longStay="true">
+            <walk terminal="5" metres="230"/>
+            <walk terminal="6" metres="230"/>
+            <drive gate="WEST" metres="420"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="220"/>
+        </group>
+        <group aisle="Y" start="7" count="1" category="GENERAL" longStay="true" accessible="true" charging="true">
+            <walk terminal="5" metres="240"/>
+            <walk terminal="6" metres="240"/>
+            <drive gate="WEST" metres="430"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="230"/>
+        </group>
+        <group aisle="Y" start="8" count="1" category="MOTORCYCLE" longStay="true">
+            <walk terminal="5" metres="250"/>
+            <walk terminal="6" metres="250"/>
+            <drive gate="WEST" metres="440"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="240"/>
+        </group>
+        <group aisle="Y" start="9" count="1" category="COMMERCIAL" longStay="true">
+            <walk terminal="5" metres="260"/>
+            <walk terminal="6" metres="260"/>
+            <drive gate="WEST" metres="450"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="250"/>
+        </group>
+        <group aisle="Y" start="10" count="1" category="AIRLINE_RESERVED" longStay="true">
+            <walk terminal="5" metres="270"/>
+            <walk terminal="6" metres="270"/>
+            <drive gate="WEST" metres="460"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="260"/>
+        </group>
+        <group aisle="Y" start="11" count="1" category="PROFESSIONAL_TRANSPORT" longStay="true">
+            <walk terminal="5" metres="280"/>
+            <walk terminal="6" metres="280"/>
+            <drive gate="WEST" metres="470"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="Y" start="12" count="1" category="GENERAL" longStay="true" charging="true">
+            <walk terminal="5" metres="290"/>
+            <walk terminal="6" metres="290"/>
+            <drive gate="WEST" metres="480"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="280"/>
+        </group>
+        <group aisle="Z" start="1" count="5" category="GENERAL" longStay="true">
+            <walk terminal="5" metres="180"/>
+            <walk terminal="6" metres="180"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="170"/>
+        </group>
+        <group aisle="Z" start="6" count="1" category="EMPLOYEE_RESERVED" longStay="true">
+            <walk terminal="5" metres="230"/>
+            <walk terminal="6" metres="230"/>
+            <drive gate="WEST" metres="420"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="220"/>
+        </group>
+        <group aisle="Z" start="7" count="1" category="GENERAL" longStay="true" accessible="true" charging="true">
+            <walk terminal="5" metres="240"/>
+            <walk terminal="6" metres="240"/>
+            <drive gate="WEST" metres="430"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="230"/>
+        </group>
+        <group aisle="Z" start="8" count="1" category="MOTORCYCLE" longStay="true">
+            <walk terminal="5" metres="250"/>
+            <walk terminal="6" metres="250"/>
+            <drive gate="WEST" metres="440"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="240"/>
+        </group>
+        <group aisle="Z" start="9" count="1" category="COMMERCIAL" longStay="true">
+            <walk terminal="5" metres="260"/>
+            <walk terminal="6" metres="260"/>
+            <drive gate="WEST" metres="450"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="250"/>
+        </group>
+        <group aisle="Z" start="10" count="1" category="AIRLINE_RESERVED" longStay="true">
+            <walk terminal="5" metres="270"/>
+            <walk terminal="6" metres="270"/>
+            <drive gate="WEST" metres="460"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="260"/>
+        </group>
+        <group aisle="Z" start="11" count="1" category="PROFESSIONAL_TRANSPORT" longStay="true">
+            <walk terminal="5" metres="280"/>
+            <walk terminal="6" metres="280"/>
+            <drive gate="WEST" metres="470"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="Z" start="12" count="1" category="GENERAL" longStay="true" charging="true">
+            <walk terminal="5" metres="290"/>
+            <walk terminal="6" metres="290"/>
+            <drive gate="WEST" metres="480"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="280"/>
+        </group>
+        <group aisle="W" start="1" count="5" category="GENERAL" longStay="true">
+            <walk terminal="5" metres="180"/>
+            <walk terminal="6" metres="180"/>
+            <drive gate="WEST" metres="370"/>
+            <drive gate="EAST" metres="270"/>
+            <drive gate="SOUTH" metres="170"/>
+        </group>
+        <group aisle="W" start="6" count="1" category="EMPLOYEE_RESERVED" longStay="true">
+            <walk terminal="5" metres="230"/>
+            <walk terminal="6" metres="230"/>
+            <drive gate="WEST" metres="420"/>
+            <drive gate="EAST" metres="320"/>
+            <drive gate="SOUTH" metres="220"/>
+        </group>
+        <group aisle="W" start="7" count="1" category="GENERAL" longStay="true" accessible="true" charging="true">
+            <walk terminal="5" metres="240"/>
+            <walk terminal="6" metres="240"/>
+            <drive gate="WEST" metres="430"/>
+            <drive gate="EAST" metres="330"/>
+            <drive gate="SOUTH" metres="230"/>
+        </group>
+        <group aisle="W" start="8" count="1" category="MOTORCYCLE" longStay="true">
+            <walk terminal="5" metres="250"/>
+            <walk terminal="6" metres="250"/>
+            <drive gate="WEST" metres="440"/>
+            <drive gate="EAST" metres="340"/>
+            <drive gate="SOUTH" metres="240"/>
+        </group>
+        <group aisle="W" start="9" count="1" category="COMMERCIAL" longStay="true">
+            <walk terminal="5" metres="260"/>
+            <walk terminal="6" metres="260"/>
+            <drive gate="WEST" metres="450"/>
+            <drive gate="EAST" metres="350"/>
+            <drive gate="SOUTH" metres="250"/>
+        </group>
+        <group aisle="W" start="10" count="1" category="AIRLINE_RESERVED" longStay="true">
+            <walk terminal="5" metres="270"/>
+            <walk terminal="6" metres="270"/>
+            <drive gate="WEST" metres="460"/>
+            <drive gate="EAST" metres="360"/>
+            <drive gate="SOUTH" metres="260"/>
+        </group>
+        <group aisle="W" start="11" count="1" category="PROFESSIONAL_TRANSPORT" longStay="true">
+            <walk terminal="5" metres="280"/>
+            <walk terminal="6" metres="280"/>
+            <drive gate="WEST" metres="470"/>
+            <drive gate="EAST" metres="370"/>
+            <drive gate="SOUTH" metres="270"/>
+        </group>
+        <group aisle="W" start="12" count="1" category="GENERAL" longStay="true" charging="true">
+            <walk terminal="5" metres="290"/>
+            <walk terminal="6" metres="290"/>
+            <drive gate="WEST" metres="480"/>
+            <drive gate="EAST" metres="380"/>
+            <drive gate="SOUTH" metres="280"/>
+        </group>
+    </zone>
+    <airline id="DEMO" name="MIA"/>
+    <flight number="DEMO208" terminal="1" airline="DEMO" direction="DEPARTURE" at="2026-12-09T10:00:00Z"/>
+    <flight number="DEMO-LATE" terminal="1" airline="DEMO" direction="DEPARTURE" at="2026-12-09T16:00:00Z"/>
+    <flight number="DEMO-ARR" terminal="1" airline="DEMO" direction="ARRIVAL" at="2026-12-09T09:00:00Z"/>
+    <membership id="DEMO-SUB" category="SUBSCRIBER" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <membership id="DEMO-EMP" category="AIRPORT_EMPLOYEE" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <membership id="DEMO-AIR" category="AIRLINE_STAFF" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <transportPass id="DEMO-TRN" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z" monthlyAmount="300.00"/>
+    <rate unit="HOUR" through="1" amount="10.00"/>
+    <rate unit="HOUR" through="3" amount="20.00"/>
+    <rate unit="HOUR" through="12" amount="35.00"/>
+    <rate unit="HOUR" through="24" amount="50.00"/>
+    <rate unit="DAY" through="1" amount="50.00"/>
+    <rate unit="DAY" through="2" amount="80.00"/>
+    <rate unit="DAY" through="3" amount="110.00"/>
+    <rate unit="WEEK" through="1" amount="180.00"/>
+</airport>

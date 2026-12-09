@@ -4,6 +4,7 @@ package mia.parking.core.port;
 import java.time.Instant;
 import java.util.List;
 import mia.parking.core.domain.Incident;
+import mia.parking.core.domain.EntryRequest;
 import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.SettlementResult;
 
@@ -16,4 +17,14 @@ public interface SettlementPolicy {
      * 中文：计算并确认结算；支付失败时必须禁止放行。
      */
     SettlementResult settle(ParkingSession session, List<Incident> incidents, String paymentMethod, Instant now);
+
+    /** Returns the payment route recorded with the settlement. */
+    default String settlementMethod(ParkingSession session, String requested) {
+        return requested;
+    }
+
+    /** Checks whether the user is eligible for the requested entry. */
+    default boolean permitsEntry(EntryRequest entry, Instant at) {
+        return true;
+    }
 }

@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Team 7: Hao Yang, Zexuan Li, Haolin Chen. -->
+<airport id="REG-02" name="Regional Airport">
+    <terminal id="DOM" name="Domestic"/>
+    <terminal id="INT" name="International"/>
+    <gate id="IN-NORTH" name="North Entrance" type="ENTRY"/>
+    <gate id="IN-EAST" name="East Entrance" type="ENTRY"/>
+    <gate id="OUT-WEST" name="West Exit" type="EXIT"/>
+    <gate id="OUT-SOUTH" name="South Exit" type="EXIT"/>
+    <gate id="G-COMMON" name="Shared Gate" type="BOTH"/>
+    <zone id="P-NORTH" name="North Parking" terminals="DOM">
+        <group aisle="MAIN" start="1" count="10" category="GENERAL">
+            <walk terminal="DOM" metres="110"/>
+            <drive gate="IN-NORTH" metres="170"/>
+            <drive gate="IN-EAST" metres="270"/>
+            <drive gate="OUT-WEST" metres="370"/>
+            <drive gate="OUT-SOUTH" metres="470"/>
+            <drive gate="G-COMMON" metres="570"/>
+        </group>
+        <group aisle="MAIN" start="11" count="1" category="GENERAL" accessible="true">
+            <walk terminal="DOM" metres="210"/>
+            <drive gate="IN-NORTH" metres="270"/>
+            <drive gate="IN-EAST" metres="370"/>
+            <drive gate="OUT-WEST" metres="470"/>
+            <drive gate="OUT-SOUTH" metres="570"/>
+            <drive gate="G-COMMON" metres="670"/>
+        </group>
+        <group aisle="MAIN" start="12" count="1" category="GENERAL" charging="true">
+            <walk terminal="DOM" metres="220"/>
+            <drive gate="IN-NORTH" metres="280"/>
+            <drive gate="IN-EAST" metres="380"/>
+            <drive gate="OUT-WEST" metres="480"/>
+            <drive gate="OUT-SOUTH" metres="580"/>
+            <drive gate="G-COMMON" metres="680"/>
+        </group>
+    </zone>
+    <zone id="L2" name="Terminal Parking" terminals="DOM INT">
+        <group aisle="MAIN" start="1" count="16" category="GENERAL">
+            <walk terminal="DOM" metres="145"/>
+            <walk terminal="INT" metres="145"/>
+            <drive gate="IN-NORTH" metres="270"/>
+            <drive gate="IN-EAST" metres="170"/>
+            <drive gate="OUT-WEST" metres="270"/>
+            <drive gate="OUT-SOUTH" metres="370"/>
+            <drive gate="G-COMMON" metres="470"/>
+        </group>
+        <group aisle="MAIN" start="17" count="1" category="GENERAL" accessible="true">
+            <walk terminal="DOM" metres="305"/>
+            <walk terminal="INT" metres="305"/>
+            <drive gate="IN-NORTH" metres="430"/>
+            <drive gate="IN-EAST" metres="330"/>
+            <drive gate="OUT-WEST" metres="430"/>
+            <drive gate="OUT-SOUTH" metres="530"/>
+            <drive gate="G-COMMON" metres="630"/>
+        </group>
+        <group aisle="MAIN" start="18" count="1" category="GENERAL" charging="true">
+            <walk terminal="DOM" metres="315"/>
+            <walk terminal="INT" metres="315"/>
+            <drive gate="IN-NORTH" metres="440"/>
+            <drive gate="IN-EAST" metres="340"/>
+            <drive gate="OUT-WEST" metres="440"/>
+            <drive gate="OUT-SOUTH" metres="540"/>
+            <drive gate="G-COMMON" metres="640"/>
+        </group>
+    </zone>
+    <zone id="REMOTE" name="Remote Parking" terminals="INT">
+        <group aisle="MAIN" start="1" count="28" category="GENERAL" longStay="true">
+            <walk terminal="INT" metres="180"/>
+            <drive gate="IN-NORTH" metres="370"/>
+            <drive gate="IN-EAST" metres="270"/>
+            <drive gate="OUT-WEST" metres="170"/>
+            <drive gate="OUT-SOUTH" metres="270"/>
+            <drive gate="G-COMMON" metres="370"/>
+        </group>
+        <group aisle="MAIN" start="29" count="1" category="GENERAL" longStay="true" accessible="true">
+            <walk terminal="INT" metres="460"/>
+            <drive gate="IN-NORTH" metres="650"/>
+            <drive gate="IN-EAST" metres="550"/>
+            <drive gate="OUT-WEST" metres="450"/>
+            <drive gate="OUT-SOUTH" metres="550"/>
+            <drive gate="G-COMMON" metres="650"/>
+        </group>
+        <group aisle="MAIN" start="30" count="1" category="GENERAL" longStay="true" charging="true">
+            <walk terminal="INT" metres="470"/>
+            <drive gate="IN-NORTH" metres="660"/>
+            <drive gate="IN-EAST" metres="560"/>
+            <drive gate="OUT-WEST" metres="460"/>
+            <drive gate="OUT-SOUTH" metres="560"/>
+            <drive gate="G-COMMON" metres="660"/>
+        </group>
+    </zone>
+    <zone id="STAFF" name="Staff Parking" terminals="DOM INT">
+        <group aisle="MAIN" start="1" count="34" category="GENERAL">
+            <walk terminal="DOM" metres="215"/>
+            <walk terminal="INT" metres="215"/>
+            <drive gate="IN-NORTH" metres="470"/>
+            <drive gate="IN-EAST" metres="370"/>
+            <drive gate="OUT-WEST" metres="270"/>
+            <drive gate="OUT-SOUTH" metres="170"/>
+            <drive gate="G-COMMON" metres="270"/>
+        </group>
+        <group aisle="MAIN" start="35" count="1" category="GENERAL" accessible="true">
+            <walk terminal="DOM" metres="555"/>
+            <walk terminal="INT" metres="555"/>
+            <drive gate="IN-NORTH" metres="810"/>
+            <drive gate="IN-EAST" metres="710"/>
+            <drive gate="OUT-WEST" metres="610"/>
+            <drive gate="OUT-SOUTH" metres="510"/>
+            <drive gate="G-COMMON" metres="610"/>
+        </group>
+        <group aisle="MAIN" start="36" count="1" category="GENERAL" charging="true">
+            <walk terminal="DOM" metres="565"/>
+            <walk terminal="INT" metres="565"/>
+            <drive gate="IN-NORTH" metres="820"/>
+            <drive gate="IN-EAST" metres="720"/>
+            <drive gate="OUT-WEST" metres="620"/>
+            <drive gate="OUT-SOUTH" metres="520"/>
+            <drive gate="G-COMMON" metres="620"/>
+        </group>
+    </zone>
+    <airline id="DEMO" name="Regional Airport"/>
+    <flight number="DEMO208" terminal="DOM" airline="DEMO" direction="DEPARTURE" at="2026-12-09T10:00:00Z"/>
+    <flight number="DEMO-LATE" terminal="DOM" airline="DEMO" direction="DEPARTURE" at="2026-12-09T16:00:00Z"/>
+    <flight number="DEMO-ARR" terminal="DOM" airline="DEMO" direction="ARRIVAL" at="2026-12-09T09:00:00Z"/>
+    <membership id="DEMO-SUB" category="SUBSCRIBER" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <membership id="DEMO-EMP" category="AIRPORT_EMPLOYEE" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <membership id="DEMO-AIR" category="AIRLINE_STAFF" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <transportPass id="DEMO-TRN" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z" monthlyAmount="240.00"/>
+    <rate unit="HOUR" through="1" amount="6.00"/>
+    <rate unit="HOUR" through="3" amount="12.00"/>
+    <rate unit="HOUR" through="12" amount="24.00"/>
+    <rate unit="HOUR" through="24" amount="35.00"/>
+    <rate unit="DAY" through="1" amount="35.00"/>
+    <rate unit="DAY" through="2" amount="55.00"/>
+    <rate unit="DAY" through="3" amount="75.00"/>
+    <rate unit="WEEK" through="1" amount="120.00"/>
+</airport>

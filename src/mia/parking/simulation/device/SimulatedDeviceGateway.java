@@ -191,10 +191,16 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
     }
 
     /** Captures a digital payment result at an exit terminal. 中文：模拟出口支付终端采集数字支付结果。 */
-    public synchronized boolean capturePayment(String gateId, String method) {
-        return (layout == null || layout.gates().stream().anyMatch(g -> g.id().equals(gateId) && g.exitAllowed()))
-                && isDeviceOnline("TERM-PAY-" + gateId) && isDeviceOnline("BAR-" + gateId)
-                && java.util.Set.of("CARD", "MOBILE", "SUBSCRIPTION", "AUTO").contains(method == null ? "" : method);
+    @Override public synchronized boolean capturePayment(String gateId, String method) {
+        if (layout != null && layout.gates().stream().noneMatch(g -> g.id().equals(gateId) && g.exitAllowed())
+                || !isDeviceOnline("BAR-" + gateId)) {
+            return false;
+        }
+        return switch (method == null ? "" : method) {
+            case "AUTO_DEBIT", "MONTHLY_DEBIT", "MONTHLY_PASS" -> true;
+            case "CARD", "MOBILE", "SUBSCRIPTION", "AUTO" -> isDeviceOnline("TERM-PAY-" + gateId);
+            default -> false;
+        };
     }
 
     /** Simulates entry-terminal camera and data acquisition. 中文：模拟入口摄像头与采集终端读取入场资料。 */
@@ -214,7 +220,7 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
         String gate = request.exitGateId();
         record("CAM-GATE-" + gate, "EXIT"); record("TERM-PAY-" + gate, "PAYMENT");
         return (layout == null || layout.gates().stream().anyMatch(g -> g.id().equals(gate) && g.exitAllowed()))
-                && isDeviceOnline("CAM-GATE-" + gate) && isDeviceOnline("TERM-PAY-" + gate) ? request : null;
+                && isDeviceOnline("CAM-GATE-" + gate) ? request : null;
     }
 
     /** Sends the route to the simulated user display. 中文：向模拟用户终端发送车位导航路线。 */

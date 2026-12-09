@@ -1391,6 +1391,10 @@ public final class ControlCenterView extends JPanel {
                 if (!advanced) {
                     javax.swing.JOptionPane.showMessageDialog(this, text("vehicle.payment.failed"),
                             text("nav.vehicles"), javax.swing.JOptionPane.WARNING_MESSAGE);
+                } else {
+                    javax.swing.JOptionPane.showMessageDialog(this,
+                            text("vehicle.payment.receipt").formatted(result.parkingFee(), result.fine(), result.total()),
+                            text("nav.vehicles"), javax.swing.JOptionPane.INFORMATION_MESSAGE);
                 }
             }
             default -> advanced = false;

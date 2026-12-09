@@ -84,11 +84,15 @@ public class DefaultParkingControlService implements ParkingControlService {
                 raw.userCategory(), text(raw.subscriptionId()), raw.entryGateId(), text(raw.flightNumber()), terminal,
                 text(raw.airline()) != null ? raw.airline().trim() : flight == null ? null : flight.airline(),
                 raw.expectedDuration(), raw.accessibleSpaceRequired(), raw.chargingSpaceRequired(), text(raw.preferredZoneId()));
+        Instant enteredAt = clock.now();
+        if (!billing.permitsEntry(request, enteredAt)) {
+            return rejected("An active professional transport pass is required.");
+        }
         Optional<ParkingSpace> candidate = allocator.choose(layout, cache.spaces(), zoneSnapshots(), request, flight, clock.now());
         if (candidate.isEmpty()) return rejected("No qualified space is available; try another area or wait.");
         ParkingSpace space = candidate.get();
         ParkingSession session = new ParkingSession(UUID.randomUUID().toString(), request, space.id(), null,
-                clock.now(), null, null, null, null);
+                enteredAt, null, null, null, null);
         commit(session, List.of(withState(space, ParkingSpaceStatus.RESERVED, plate, true)), List.of());
         updateCapacityAlerts();
         String route = "Gate " + request.entryGateId() + " -> Zone " + space.zoneId() + " -> Aisle "
@@ -222,21 +226,37 @@ public class DefaultParkingControlService implements ParkingControlService {
         if (session == null) return refused(null);
         if (session.leftSpaceAt() == null || session.relocating()
                 || !layout.reachable(request.exitGateId(), session.actualSpaceId(), false)
-                || !gateOnline(request.exitGateId(), false)
-                || !Set.of("CARD", "MOBILE", "SUBSCRIPTION", "AUTO").contains(request.paymentMethod() == null ? "" : request.paymentMethod()))
+                || !gateOnline(request.exitGateId(), false))
             return refused(session.id());
         Instant now = clock.now();
         if (now.isBefore(session.leftSpaceAt())) return refused(session.id());
         List<Incident> incidents = cache.incidents().stream().filter(i -> belongsTo(i, session)).toList();
-        SettlementResult result = billing.settle(session, incidents, request.paymentMethod(), now);
+        String requested = text(request.paymentMethod());
+        if (requested == null) return refused(session.id());
+        requested = requested.toUpperCase(Locale.ROOT);
+        if (!Set.of("CARD", "MOBILE", "SUBSCRIPTION", "AUTO").contains(requested)) {
+            SettlementResult refusal = refused(session.id());
+            repository.saveSettlementAttempt(refusal, requested.equals("CASH") ? "CASH" : "INVALID", now);
+            return refusal;
+        }
+        SettlementResult result = billing.settle(session, incidents, requested, now);
         if (result == null || !session.id().equals(result.sessionId())) return refused(session.id());
-        if (!result.paid() || !result.gateAllowed())
-            return new SettlementResult(result.sessionId(), result.parkingFee(), result.fine(), result.total(), result.paid(), false);
-        repository.saveSettlement(result);
+        String method = billing.settlementMethod(session, requested);
+        boolean automaticDebit = Set.of("AUTO_DEBIT", "MONTHLY_DEBIT", "MONTHLY_PASS").contains(method);
+        if (!result.paid() || !result.gateAllowed()
+                || !automaticDebit && !devices.capturePayment(request.exitGateId(), method)) {
+            SettlementResult failure = new SettlementResult(result.sessionId(), result.parkingFee(),
+                    result.fine(), result.total(), false, false);
+            repository.saveSettlementAttempt(failure, method, now);
+            return failure;
+        }
         ParkingSession finished = new ParkingSession(session.id(), session.entry(), session.assignedSpaceId(), session.actualSpaceId(),
                 session.enteredAt(), session.parkedAt(), session.leftSpaceAt(), now,
                 session.parkingDurationUntil(now), session.stays(), false);
-        commitSession(finished, List.of());
+        List<ParkingSpace> updates = changedSpaces(finished);
+        repository.saveExit(finished, result, request.exitGateId(), method, updates, List.of());
+        cache.put(finished);
+        updates.forEach(cache::put);
         updateCapacityAlerts();
         devices.setGateOpen(request.exitGateId(), true);
         return result;
@@ -329,6 +349,10 @@ public class DefaultParkingControlService implements ParkingControlService {
      * 中文：写入一次业务变更前，先推导全部受影响车位的状态。
      */
     private void commitSession(ParkingSession changed, List<Incident> alerts) {
+        commit(changed, changedSpaces(changed), alerts);
+    }
+
+    private List<ParkingSpace> changedSpaces(ParkingSession changed) {
         List<ParkingSession> sessions = new ArrayList<>(cache.sessions());
         sessions.removeIf(s -> s.id().equals(changed.id()));
         if (changed.exitedAt() == null) sessions.add(changed);
@@ -342,7 +366,7 @@ public class DefaultParkingControlService implements ParkingControlService {
                 previous = withState(previous, previous.enabled() ? ParkingSpaceStatus.FREE : ParkingSpaceStatus.DISABLED, null, previous.enabled());
             updates.add(projectSpace(previous, sessions));
         }
-        commit(changed, updates, alerts);
+        return updates;
     }
 
     /** Distinguishes physical occupancy, reservations and disabled spaces in the cache.
@@ -444,7 +468,8 @@ public class DefaultParkingControlService implements ParkingControlService {
     /** Checks only equipment relevant to the gate direction. 中文：只检查相应通行方向使用的设备。 */
     private boolean gateOnline(String id, boolean entry) {
         return devices.queryDevices().stream().noneMatch(d -> Objects.equals(id, d.gateId()) && !d.online()
-                && (entry ? d.kind() != DeviceSnapshot.Kind.PAYMENT_TERMINAL : d.kind() != DeviceSnapshot.Kind.ENTRY_TERMINAL));
+                && d.kind() != DeviceSnapshot.Kind.PAYMENT_TERMINAL
+                && (entry || d.kind() != DeviceSnapshot.Kind.ENTRY_TERMINAL));
     }
 
     /** Compares camera plates using the same normalization as entrance checks.

@@ -24,4 +24,7 @@ public interface DeviceGateway {
 
     /** Sends entry or exit guidance when the device supports it. 中文：设备支持时下发入位或出场路线。 */
     default void displayRoute(String sessionId, String route) { }
+
+    /** Returns the exit terminal's simulated payment decision. */
+    default boolean capturePayment(String gateId, String method) { return true; }
 }

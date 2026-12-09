@@ -11,18 +11,19 @@ import java.util.stream.Collectors;
 /** Immutable airport reference data shared by services, devices and the native view.
  * 中文：业务、设备和原生界面共用的不可变机场资料；不依赖 Swing、JDBC 或模拟器。
  */
-public final class AirportLayout {
+public final class AirportLayout implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
     /** A named destination. 中文：有稳定编号的航站楼或大厅目的地。 */
-    public record Terminal(String id, String name) { }
+    public record Terminal(String id, String name) implements java.io.Serializable { }
     /** A configured zone, including zones with no spaces yet. 中文：配置的停车区，允许暂时没有车位。 */
-    public record Zone(String id, String name, List<String> terminalIds) {
+    public record Zone(String id, String name, List<String> terminalIds) implements java.io.Serializable {
         /** Copies served destinations. 中文：复制服务目的地列表。 */
         public Zone { terminalIds = List.copyOf(terminalIds); }
     }
     /** Gate direction controls entry and exit choices. 中文：闸口方向决定能否用于入场或出场。 */
     public enum GateType { ENTRY, EXIT, BOTH }
     /** One named access gate. 中文：一个具备名称和方向的出入闸口。 */
-    public record Gate(String id, String name, GateType type) {
+    public record Gate(String id, String name, GateType type) implements java.io.Serializable {
         /** Checks entry permission. 中文：检查是否允许入场。 */
         public boolean entryAllowed() { return type != GateType.EXIT; }
         /** Checks exit permission. 中文：检查是否允许出场。 */
@@ -30,14 +31,14 @@ public final class AirportLayout {
     }
     /** Explicit location and independent special attributes. 中文：明确的车位位置及相互独立的特殊属性。 */
     public record Space(String id, String zoneId, String aisleCode, String number,
-                        ParkingSpaceCategory category, boolean longStay, boolean accessible, boolean charging) {
+                        ParkingSpaceCategory category, boolean longStay, boolean accessible, boolean charging) implements java.io.Serializable {
         /** Creates an initially free operational record. 中文：创建初始空闲的运行车位记录。 */
         public ParkingSpace initialState() {
             return new ParkingSpace(id, zoneId, id, category, accessible, charging, true, ParkingSpaceStatus.FREE, null);
         }
     }
     /** Normalized display point, unrelated to physical distance. 中文：标准化显示坐标，与实际业务距离无关。 */
-    public record Point(double x, double y) {
+    public record Point(double x, double y) implements java.io.Serializable {
         /** Rejects unusable display coordinates. 中文：拒绝不可用的显示坐标。 */
         public Point {
             if (!Double.isFinite(x) || !Double.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1)
@@ -45,7 +46,7 @@ public final class AirportLayout {
         }
     }
     /** Optional display outline and label anchor. 中文：可选的显示轮廓及文字锚点。 */
-    public record MapNode(List<Point> outline, Point label) {
+    public record MapNode(List<Point> outline, Point label) implements java.io.Serializable {
         /** Makes the shape immutable. 中文：复制轮廓使展示形状不可变。 */
         public MapNode { outline = List.copyOf(outline); Objects.requireNonNull(label); }
     }

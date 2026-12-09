@@ -14,4 +14,7 @@ public interface SnapshotStore {
      * 中文：保存传入的停车状态快照。
      */
     void save(ParkingStateSnapshot snapshot);
+
+    /** Describes the selected recovery destination. 中文：说明当前使用的恢复存储位置。 */
+    default String description() { return getClass().getSimpleName(); }
 }

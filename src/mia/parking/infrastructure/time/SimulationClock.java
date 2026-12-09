@@ -66,4 +66,13 @@ public final class SimulationClock implements Clock {
     public synchronized double rate() {
         return rate;
     }
+
+    /** Restores checkpoint time and pauses until the operator resumes the demonstration.
+     * 中文：恢复检查点时间并暂停，等待操作员继续演示。
+     */
+    public synchronized void restore(Instant savedTime) {
+        baseTime = java.util.Objects.requireNonNull(savedTime);
+        baseNanos = System.nanoTime();
+        rate = 0;
+    }
 }

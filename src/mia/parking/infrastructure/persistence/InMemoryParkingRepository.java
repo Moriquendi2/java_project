@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import mia.parking.core.domain.Incident;
+import mia.parking.core.domain.FlightInfo;
 import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.ParkingSpace;
 import mia.parking.core.domain.ParkingStateSnapshot;
@@ -24,6 +25,7 @@ public final class InMemoryParkingRepository implements ParkingRepository {
     private final Map<String, ParkingSession> sessions = new LinkedHashMap<>();
     private final List<Incident> incidents = new ArrayList<>();
     private final List<SettlementResult> settlements = new ArrayList<>();
+    private final Map<String, FlightInfo> flights = new LinkedHashMap<>();
     private final mia.parking.core.port.Clock clock;
     private final mia.parking.core.domain.AirportLayout layout;
 
@@ -52,6 +54,27 @@ public final class InMemoryParkingRepository implements ParkingRepository {
 
     /** Returns this repository's immutable reference data. 中文：返回仓库的不可变基础资料。 */
     @Override public mia.parking.core.domain.AirportLayout loadAirportLayout() { return layout; }
+
+    /** Resolves flight metadata in the development fixture. 中文：读取开发样例中的航班资料。 */
+    @Override public synchronized Optional<FlightInfo> findFlight(String number) {
+        return Optional.ofNullable(number == null ? null : flights.get(number.toUpperCase(java.util.Locale.ROOT)));
+    }
+
+    /** Adds an editable flight for allocation checks. 中文：为分配检查加入可编辑航班。 */
+    public synchronized void putFlight(FlightInfo flight) {
+        flights.put(flight.number().toUpperCase(java.util.Locale.ROOT), flight);
+    }
+
+    /** Lists the development flights belonging to an airline. 中文：查询航空公司的开发样例航班。 */
+    @Override public synchronized List<FlightInfo> findFlightsByAirline(String airline) {
+        return flights.values().stream().filter(flight -> flight.airline().equalsIgnoreCase(airline)).toList();
+    }
+
+    /** Applies a transition under one repository lock. 中文：在一个仓库锁内应用业务变更。 */
+    @Override public synchronized void saveTransition(ParkingSession session, List<ParkingSpace> spaces,
+                                                       List<Incident> incidents) {
+        ParkingRepository.super.saveTransition(session, spaces, incidents);
+    }
 
     @Override
     public synchronized List<ParkingSpace> loadSpaces() {
@@ -96,6 +119,7 @@ public final class InMemoryParkingRepository implements ParkingRepository {
      */
     @Override
     public synchronized void saveIncident(Incident incident) {
+        incidents.removeIf(previous -> previous.id().equals(incident.id()));
         incidents.add(incident);
     }
 
@@ -114,10 +138,12 @@ public final class InMemoryParkingRepository implements ParkingRepository {
     public synchronized void restoreState(ParkingStateSnapshot snapshot) {
         spaces.clear();
         snapshot.spaces().forEach(space -> spaces.put(space.id(), space));
-        sessions.clear();
+        // Completed database/history records are not part of the running cache being replaced.
+        // 中文：已结束的历史记录不属于待恢复的运行缓存，应予以保留。
+        sessions.entrySet().removeIf(entry -> entry.getValue().exitedAt() == null);
         snapshot.sessions().forEach(session -> sessions.put(session.id(), session));
-        incidents.clear();
-        incidents.addAll(snapshot.incidents());
+        java.util.Set<String> known = incidents.stream().map(Incident::id).collect(java.util.stream.Collectors.toSet());
+        snapshot.incidents().stream().filter(incident -> known.add(incident.id())).forEach(incidents::add);
     }
 
     @Override

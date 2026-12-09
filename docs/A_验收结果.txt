@@ -1,0 +1,32 @@
+Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+A 部分验收记录（2026-12-08）
+
+环境：Windows；javac 25.0.4.1；源码以 --release 21 编译。
+未安装 JDK 21 运行时做独立复测；JDK 21 API 范围由编译参数检查。
+默认演示未启用 MySQL；没有导入或修改用户本机数据库。
+
+执行命令：.\check.ps1
+结果：成功退出，以下为最终真实输出。
+
+PASS: 86 A-module assertions (allocation, cache, correction, timeouts, disk recovery).
+mia: PASS: automatic checkpoint -> forced termination -> exact state/time/device recovery -> six completed visits
+regional: PASS: automatic checkpoint -> forced termination -> exact state/time/device recovery -> six completed visits
+PASS: forced JVM termination and restart for MIA and regional; six visit stages recovered and completed in each.
+PASS: 209 behavioural assertions; Swing view checks and PNG renders passed.
+
+
+验收补充：
+- A 专项共 86 项断言；原 C 行为共 209 项断言；Swing 离屏检查另行通过。
+- 两套机场各在第一个真实 JVM 中建立六种未结束阶段，等待五秒自动检查点，
+  强制终止该 JVM，第二 JVM 还原精确会话、车位、时间和设备健康，再完成所有出场。
+- 检查点损坏会报告错误，不会当作空白停车场静默启动；临时文件不会替代完整快照。
+- 设备与恢复缓存冲突时保留会话并停用车位，未核实前不能直接启用。
+- 新备份页与车辆登记页的中英文离屏图已人工查看，无缺字或重叠。
+- 本机原生 JVM 已启动并产生检查点，但 Windows 窗口工具没有返回可操作的停车窗口；
+  未声称完成原生鼠标点击验收。须在另一环境按 readme 最终人工复核。
+- B 的正式费用、罚款、会员核验、XML、JDBC 业务持久化和历史统计不属于本次通过项。
+
+可重现的检查源码在 tests/，所有临时结果位于 out/checks，未打入源码或运行资源包。
+
+打包复核：project.jar 中的实际类已重新通过 86 项 A 检查；JVM 类加载日志确认核心和文件恢复类来自交付 JAR。sources.zip 包含 src 和 tests，全部为 Java 源文件；files.zip 保留 files 主目录及 JDBC 驱动，不含本地凭据和运行检查点。
+

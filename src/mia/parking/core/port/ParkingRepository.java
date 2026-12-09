@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import mia.parking.core.domain.Incident;
+import mia.parking.core.domain.FlightInfo;
 import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.ParkingSpace;
 import mia.parking.core.domain.ParkingStatistics;
@@ -17,6 +18,21 @@ import mia.parking.core.domain.SettlementResult;
 public interface ParkingRepository {
     /** Loads airport reference data after initialization. 中文：读取初始化后保存的机场基础资料。 */
     mia.parking.core.domain.AirportLayout loadAirportLayout();
+
+    /** Resolves a supplied flight when schedule data is available. 中文：可用时解析航班与航站楼、计划时间。 */
+    default Optional<FlightInfo> findFlight(String number) { return Optional.empty(); }
+
+    /** Lists known flights for an airline-only destination. 中文：为仅提供航空公司的请求查询已知航班。 */
+    default List<FlightInfo> findFlightsByAirline(String airline) { return List.of(); }
+
+    /** Writes a business transition before the core publishes it. JDBC implementations should
+     * override this method using one transaction. 中文：核心发布变更前写入仓库；JDBC 实现应覆盖为单个事务。
+     */
+    default void saveTransition(ParkingSession session, List<ParkingSpace> spaces, List<Incident> incidents) {
+        if (session != null) saveSession(session);
+        spaces.forEach(this::saveSpace);
+        incidents.forEach(this::saveIncident);
+    }
 
     List<ParkingSpace> loadSpaces();
 
@@ -47,7 +63,8 @@ public interface ParkingRepository {
     void saveSettlement(SettlementResult settlement);
 
     /**
-     * 中文：使用快照恢复车位、会话和事件数据。
+     * Merges restored running data; completed database history must be retained.
+     * 中文：合并恢复的运行数据；必须保留数据库中已结束的历史记录。
      */
     void restoreState(ParkingStateSnapshot snapshot);
 

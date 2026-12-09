@@ -13,5 +13,5 @@ public record ParkingSpace(
         boolean charging,
         boolean enabled,
         ParkingSpaceStatus status,
-        String assignedPlate) {
+        String assignedPlate) implements java.io.Serializable {
 }

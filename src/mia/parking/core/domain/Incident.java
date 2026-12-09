@@ -14,7 +14,15 @@ public record Incident(
         String spaceId,
         String plate,
         Instant occurredAt,
-        boolean resolved) {
+        boolean resolved,
+        String sessionId) implements java.io.Serializable {
+    /** Preserves callers that report a zone/device event without a session reference.
+     * 中文：兼容没有会话引用的分区或设备事件调用方。
+     */
+    public Incident(String id, Type type, String message, String zoneId, String spaceId, String plate,
+                     Instant occurredAt, boolean resolved) {
+        this(id, type, message, zoneId, spaceId, plate, occurredAt, resolved, null);
+    }
     public enum Type {
         CAPACITY_WARNING,
         MISPARKING,

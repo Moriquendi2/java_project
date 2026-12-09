@@ -77,7 +77,7 @@ public final class ViewChecks {
                     service.reportPatrolFinding(new PatrolReport(null, null, Incident.Type.PATROL_REPORT, "A new patrol message", clock.now()));
                     refresh(view);
                     require(fields(view).contains(note) && note.getText().equals("PATROL-DRAFT"), "patrol editor preserved while new alert arrives");
-                    for (String module : List.of("dashboard", "spaces", "logs", "simulation", "devices", "vehicles", "security")) {
+                    for (String module : List.of("dashboard", "spaces", "logs", "simulation", "devices", "vehicles", "security", "backup")) {
                         view.restorePresentation(UiLanguage.CHINESE, module);
                         render(view, new Dimension(1360, 850), "visual-" + module + "-zh.png");
                         view.restorePresentation(UiLanguage.ENGLISH, module);

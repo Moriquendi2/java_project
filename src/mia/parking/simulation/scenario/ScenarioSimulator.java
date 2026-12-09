@@ -24,6 +24,7 @@ import mia.parking.core.domain.ExitRequest;
 import mia.parking.core.domain.Incident;
 import mia.parking.core.domain.ParkingSpace;
 import mia.parking.core.domain.ParkingSpaceStatus;
+import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.PatrolReport;
 import mia.parking.core.domain.SettlementResult;
 import mia.parking.core.domain.SpaceEvent;
@@ -239,6 +240,32 @@ public final class ScenarioSimulator implements AutoCloseable {
                 .sorted(Comparator.comparing(VehicleTrip::enteredAt).reversed()).toList();
     }
 
+    /** Rebuilds manual device-flow controls for sessions restored after a JVM crash.
+     * 中文：重启后把恢复的未结束会话重新接入可手动推进的设备流程。
+     */
+    public synchronized void restoreActiveTrips() {
+        for (ParkingSession session : service.getActiveSessions()) {
+            if (tripsBySession.containsKey(session.id())) continue;
+            EntryResult assignment = new EntryResult(true, session.id(), session.assignedSpaceId(), null, "Restored");
+            Trip trip = new Trip(session.entry(), assignment, session.entry().preferredZoneId(), session.enteredAt());
+            trip.actualSpaceId = session.actualSpaceId();
+            if (session.parkedAt() != null && session.leftSpaceAt() == null) {
+                trip.stage = TripStage.PARKED;
+                trip.stageStartedAt = session.parkedAt();
+            } else if (session.leftSpaceAt() != null && session.relocating()) {
+                trip.stage = TripStage.ASSIGNED;
+                trip.stageStartedAt = session.leftSpaceAt();
+            } else if (session.leftSpaceAt() != null) {
+                trip.stage = TripStage.DEPARTING;
+                trip.stageStartedAt = session.leftSpaceAt();
+                var exits = layout.gatesFor(session.actualSpaceId(), false);
+                if (!exits.isEmpty()) trip.exitGateId = exits.getFirst().id();
+            }
+            tripsBySession.put(session.id(), trip);
+            activePlates.add(session.entry().plate());
+        }
+    }
+
     /** Reads the core-owned overdue state. 中文：读取核心维护的车位超时状态。 */
     public synchronized boolean isOverdue(String spaceId) {
         return service.getSpaceDetails(spaceId).map(space -> space.status() == ParkingSpaceStatus.OVERDUE).orElse(false);
@@ -312,6 +339,29 @@ public final class ScenarioSimulator implements AutoCloseable {
             trip.exitGateId = exits.getFirst().id();
             trip.exitTravelMinutes = layout.travelMinutes(trip.exitGateId, trip.actualSpaceId, settings.travelDurationMinutes());
         }
+        return true;
+    }
+
+    /** Executes a patrol-guided correction through departure and arrival device events.
+     * 中文：通过真实模拟设备的离位和入位事件完成巡逻引导的错停整改。
+     */
+    public synchronized boolean correctMisparking(String sessionId) {
+        Trip trip = tripsBySession.get(sessionId);
+        if (trip == null || trip.stage != TripStage.PARKED || trip.actualSpaceId == null
+                || trip.assignedSpaceId.equals(trip.actualSpaceId)) return false;
+        if (!service.requestParkingCorrection(sessionId).accepted()) return false;
+        events.removeIf(event -> trip.entry.plate().equals(event.plate()));
+        SpaceEvent departure = devices.detectDeparture(trip.actualSpaceId, trip.entry.plate());
+        if (departure == null) return false;
+        service.handleSpaceEvent(departure);
+        SpaceEvent arrival = devices.detectArrival(trip.assignedSpaceId, trip.entry.plate());
+        if (arrival == null) {
+            trip.stage = TripStage.ASSIGNED;
+            return false;
+        }
+        service.handleSpaceEvent(arrival);
+        trip.actualSpaceId = trip.assignedSpaceId;
+        trip.stageStartedAt = clock.now();
         return true;
     }
 

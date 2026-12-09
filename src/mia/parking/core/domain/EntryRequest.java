@@ -18,7 +18,7 @@ public record EntryRequest(
         Duration expectedDuration,
         boolean accessibleSpaceRequired,
         boolean chargingSpaceRequired,
-        String preferredZoneId) {
+        String preferredZoneId) implements java.io.Serializable {
     /** Keeps existing callers compatible. 中文：兼容未指定目标分区的入口调用。 */
     public EntryRequest(String plate, String vehicleType, UserCategory userCategory, String subscriptionId,
                         String entryGateId, String flightNumber, String terminalId, String airline,

@@ -34,7 +34,7 @@ public final class DemoAirports {
                     case 8 -> ParkingSpaceCategory.MOTORCYCLE; default -> ParkingSpaceCategory.GENERAL;
                 };
                 spaces.add(new Space(zone + "-" + aisle + String.format(java.util.Locale.ROOT, "%02d", n), zone, aisle,
-                        "" + n, category, zone.equals("C"), n == 7, n % 8 == 0));
+                        "" + n, category, zone.equals("C"), n == 7, n % 4 == 0 || n == 5 || n == 6 || n == 11));
             }
         }
         Map<String, MapNode> shapes = new LinkedHashMap<>();

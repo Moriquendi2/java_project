@@ -1,0 +1,112 @@
+Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+A 部分实现与交接说明
+依据：divide.docx 中 A 的分工、附件老师要求，以及压缩包现有共享接口。
+
+一、A 已实现的要求
+1. ParkingControlService 的正式实现为 DefaultParkingControlService。保留原
+   DemoParkingControlService 名称作为兼容包装，原 C 测试和调用方可继续编译。
+2. ParkingStateCache 持有运行中的车位、未结束会话和异常。服务锁覆盖从校验、选位、
+   预留到发布状态的完整操作；并发入口不会重复分配同一车位或为同一车牌建立两次会话。
+3. SpaceAllocator 筛选可达且启用的空位，限制车型和专用类别，检查无障碍、充电、
+   长停及 90% 分区准入。长期区域存在但没有合适余位时拒绝，不退回短停区。
+4. 用机场显式的车道、车位及步行/行车距离做分配和导航，不从车位编号猜测布局。
+   员工优先符合资格的专用位；临近起飞优先近位；接机和提前很久到达优先较远位置。
+   同车道连续分配会避开相邻车位。C 的 preferredZoneId 保留为仿真分区优先提示，
+   达到 90% 后会被绕行；它不会绕过资格和设施等硬条件。
+5. 必须提供航班号、航站楼或航空公司之一。未知航班/航空公司暂时无法解析时，
+   可以按可用入口路线兜底，并在结果中提示确认目的地。已知航班可解析真实航站楼。
+   用户类别、订阅编号和需求来自采集终端；真实会员资格、月费计划的数据库核验由 B 接入。
+6. 入口预留是 RESERVED；传感器确认入位后才开始计费。分配车位和实际车位分别保存。
+   离位释放可用空间，出口结算不会清空后来车辆的预留。重复、过期及他车的离位事件
+   不能错误释放现占用车辆。设备故障和手动停用保留已有车辆及会话。
+7. 核心检测错停、无障碍违规、设备故障、进场/出场行驶超时及停车超时。停车时长
+   使用统一 Clock 和传感器确认区间；专业运输用户单次占用至多 24 小时。
+   行驶基准使用 AirportLayout 距离换算的预计时间，预留两倍行驶时间加两分钟余量。
+   同一会话每种超时仅发布一次，重复来访通过 Incident.sessionId 区分。
+8. 80% / 90% 越线由核心发布事件；90% 停止新分配，下降后恢复并重新布防。
+   实时准入使用率包括预留、实际占用，以及停用但仍有车辆/分配的车位；历史统计
+   只按真实占用区间计算，两者口径不同。
+9. 错停整改先保留原分配车位，再用设备离位/入位事件确认移动。ParkingSession.stays
+   保留多段 ParkingStay；移车途中不计费。回到原车位后，真实违规记录变为 resolved，
+   历史不删除。C 页面“巡逻引导移回原车位”已接入。
+10. FileSnapshotStore 原子保存缓存；CacheBackupTask 每 5 秒真实时间检查并备份。
+    正常窗口关闭会再备份。检查点包含布局、车位、未结束会话、异常、模拟时间及
+    模拟硬件报告和健康状态。模拟时钟重启后恢复并暂停，不退回电脑当前时间。
+11. 启动后先恢复模拟硬件，再由核心查询 DeviceGateway 当前报告进行核对。冲突会
+    停用车位、保留会话并告警；冲突未核实前禁止直接启用。真实硬件接入时，适配器
+    应查询现场硬件，不使用模拟器的硬件恢复函数。
+12. 同一套 ParkingRuntime 同时用于 Swing 应用和真实跨进程崩溃验收，避免测试另一套
+    未集成的恢复实现。恢复车辆重新接上 C 的手动流程，可继续入位、离位和结算出场。
+    自动流的未来事件队列不作重放；启动保持暂停，由操作者继续推进。
+
+二、最重要的文件
+src/mia/parking/core/DefaultParkingControlService.java：A 业务协调和恢复校验。
+src/mia/parking/core/ParkingStateCache.java：运行缓存。
+src/mia/parking/core/SpaceAllocator.java：选位规则。
+src/mia/parking/core/domain/ParkingSession.java、ParkingStay.java：会话和实际占位历史。
+src/mia/parking/core/domain/ParkingStateSnapshot.java：完整运行检查点。
+src/mia/parking/core/port/SettlementPolicy.java：B 的计费/支付接入点。
+src/mia/parking/infrastructure/recovery/：文件快照及定时任务。
+src/mia/parking/app/ParkingRuntime.java：启动、恢复及生命周期装配。
+src/mia/parking/ui/RecoveryPanel.java：备份状态、检查点位置和立即保存。
+tests/mia/parking/CoreChecks.java、CrashRecoveryChecks.java：A 专项和双 JVM 验收。
+完整逐文件变更清单见同目录 A_changes.txt。
+
+三、给 B 的接入契约
+1. 用 JDBC 实现 ParkingRepository；已有方法保留。新增 findFlight(number) 和
+   findFlightsByAirline(airline) 有默认空实现，旧适配器不会因此不能编译。
+   返回 FlightInfo(number, terminalId, airline, scheduledAt, direction)，时间用 Instant。
+2. saveTransition(session, spaces, incidents) 表示一次业务状态变更。正式 JDBC 实现
+   应覆盖为单个事务，在同一连接中更新会话、分配、SPACE_STAY 和异常。
+   默认实现仅用于现有内存适配器，不能当作 JDBC 事务保证。
+3. saveIncident 按事件 ID 新增或更新；Incident.sessionId 可关联会话，resolved 表示
+   传感器确认整改或业务处理结果。保留原 8 参数构造方法以兼容旧调用。
+4. ParkingSession 保留原 9 参数构造方法，并新增不可变 stays 和 relocating。
+   parkedAt 是首次实际停入，actualSpaceId 是最近实际车位；leftSpaceAt 在当前停放
+   时为 null，离位时为最近离位时间。每个 ParkingStay 记录独立的实际车位及起止。
+   计费请用 parkingDurationUntil(now)，不要直接用首次 parkedAt 减最终 leftSpaceAt。
+5. 实现 SettlementPolicy.settle(session, incidents, paymentMethod, now)，通过核心的
+   5 参数构造方法注入。核心传入本次会话的异常，B 可按 resolved、类型和业务规则
+   决定罚款；核心不擅自规定正式罚款金额。只有 paid 和 gateAllowed 同为 true 才结束
+   会话并开闸，失败会保留原会话供重试。现金由核心直接拒绝。
+6. restoreState 要恢复/合并运行状态并保留已结束的数据库历史；禁止清空历史表。
+   数据库中的持久数据和缓存快照如何合并，须在正式 JDBC 事务内联调确认。
+7. RuntimeStatistics 已按 stays 计算各实际区间，仍是本次内存数据的演示统计。
+   当前 SQL、凭据示例和原 JDBC 连通演示均保留；没有连接或修改本机数据库。
+8. 正式小时/日/周费率、折扣、罚款、自动扣款、专业运输月费计划、XML 首次导入、
+   持久化历史统计属 B。当前 DemoSettlementPolicy 每小时 10、零罚款只用于接通出场。
+   不应把现阶段默认收费结果当成老师要求的正式计费验收。
+
+四、给 C 的接入与兼容
+DeviceGateway 增加默认 displayRoute，现有模拟器已有对应实现。
+Clock 继续使用同一个实例，业务核心没有调用模拟器的时间或硬件实现。
+核心异常通过现有 DashboardSnapshot 实时显示，原中英文切换、地图和告警页面保留。
+恢复后调用 restoreActiveTrips 重新建立手动设备流程；故障设备的在线状态保持故障，
+需要先重启设备，再启用车位。备份页已替换旧占位页。
+原手工确认/分派/解决告警属于 C 的本次运行跟进状态；核心确认整改会同步更新实际
+违规的 resolved，二者不要混同。原 C 参考指南保存在 C_module_original_guide.txt，
+其中关于 A 尚未实现的描述是历史状态，请以当前 readme 为准。
+
+五、验收方式与结果
+执行 .\check.ps1，可在另一台装有 JDK 21 或以上的电脑复现。
+A 专项：输入校验、全类别/设施、长停、航班/航空公司、相邻分散、并发唯一分配、
+错停整改、多段计时、结算失败/重试、故障、两段行驶及停车超时、文件恢复及冲突。
+跨进程：两套机场各创建待入位、已停车、待出场、故障、错停、整改途中六种会话，
+等待真实 5 秒定时任务保存后，父进程强制终止写入 JVM，再启第二 JVM 比较精确状态、
+ID、时间和健康状态，逐个继续至完成出场。未执行优雅关闭来替代强制崩溃。
+回归：原有 209 项行为断言、两套机场与约一万车位样例、Swing 中英文离屏页面检查。
+本轮最终执行结果及本机编译环境见同目录 A_验收结果.txt。
+
+六、演示时建议的讲解顺序
+先登记车辆说明 RESERVED 和 OCCUPIED 的区别；再展示专用位与设施约束。
+启动错停演练，在车辆列表整改，解释分配位置和实际位置、多段计时与告警解除。
+展示故障后保留车辆、停用及恢复；查看 80% / 90% 阈值和绕行。
+最后在备份页立即保存，强制终止本次演示进程并重启，展示车辆和模拟时间恢复，
+继续完成出场。正式费用、数据库和 XML 内容由 B 在小组合并后讲解。
+
+七、交付边界
+这是用户负责的 A 部分及其与原 C 项目的集成，不虚构个人学号、投入工时、视频链接
+或尚未完成的 B 功能。最终六项材料中的 project-report.pdf 由小组如实填写。
+原生进程已启动并生成检查点，但本机窗口工具未返回可操作的停车窗口，不能声称
+完成了原生鼠标点击验收；须由组员在本机或另一环境按 readme 手动复核。
+

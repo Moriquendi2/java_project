@@ -13,6 +13,7 @@ import mia.parking.core.domain.ParkingStatistics;
 import mia.parking.core.domain.PatrolReport;
 import mia.parking.core.domain.SettlementResult;
 import mia.parking.core.domain.SpaceEvent;
+import mia.parking.core.domain.RecoveryStatus;
 
 /** Application boundary used by the control center and simulated devices.
  * 中文：定义控制中心和模拟设备调用的停车业务操作。
@@ -76,4 +77,16 @@ public interface ParkingControlService {
      * 中文：从快照存储恢复停车状态。
      */
     void restoreSnapshot();
+
+    /** Reserves the original space before a patrol-guided parking correction.
+     * 中文：巡逻引导错停整改前，保留原分配车位。
+     */
+    default EntryResult requestParkingCorrection(String sessionId) {
+        return new EntryResult(false, sessionId, null, null, "Parking correction is not supported.");
+    }
+
+    /** Reports backup progress without exposing storage internals to the UI.
+     * 中文：向界面报告备份进度。
+     */
+    default RecoveryStatus getRecoveryStatus() { return new RecoveryStatus(null, null, 0, "", null); }
 }

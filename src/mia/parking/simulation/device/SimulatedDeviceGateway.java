@@ -114,6 +114,19 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
         devicesOnline.putIfAbsent("SNR-" + status.spaceId(), true);
     }
 
+    /** Restores the simulated hardware checkpoint; real gateways instead query live hardware.
+     * 中文：恢复模拟硬件检查点；真实设备适配器应直接读取现场硬件。
+     */
+    public synchronized void restoreState(List<DeviceSpaceStatus> reports, List<DeviceSnapshot> devices) {
+        for (DeviceSpaceStatus report : reports) if (spaces.containsKey(report.spaceId())) reportSpaceStatus(report);
+        for (DeviceSnapshot device : devices) if (inventory.containsKey(device.id())) {
+            devicesOnline.put(device.id(), device.online());
+            inventory.put(device.id(), new DeviceSnapshot(device.id(), device.kind(), device.zoneId(), device.spaceId(),
+                    device.gateId(), device.online(), false, device.lastEvent(), device.lastEventAt()));
+        }
+        gates.clear(); gateDeadlines.clear();
+    }
+
     /** Returns whether a simulated gate is open.
      * 中文：查询指定模拟闸机是否开启。
      */
@@ -205,7 +218,7 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
     }
 
     /** Sends the route to the simulated user display. 中文：向模拟用户终端发送车位导航路线。 */
-    public synchronized void displayRoute(String sessionId, String route) {
+    @Override public synchronized void displayRoute(String sessionId, String route) {
         displayedRoutes.put(sessionId, route);
     }
 

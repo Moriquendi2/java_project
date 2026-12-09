@@ -41,11 +41,13 @@ final class RuntimeStatistics {
             if (end.isAfter(to)) end = to;
             Map<String, Double> totals = new LinkedHashMap<>();
             for (ParkingSession session : sessions) {
-                ParkingSpace space = byId.get(session.actualSpaceId());
-                if (space == null || session.parkedAt() == null) continue;
-                Instant stop = session.leftSpaceAt() == null ? now : session.leftSpaceAt();
-                long overlap = overlapNanos(start, end, session.parkedAt(), stop);
-                totals.merge(space.zoneId(), (double) overlap, Double::sum);
+                for (var stay : session.stays()) {
+                    ParkingSpace space = byId.get(stay.spaceId());
+                    if (space == null) continue;
+                    Instant stop = stay.leftAt() == null ? now : stay.leftAt();
+                    long overlap = overlapNanos(start, end, stay.parkedAt(), stop);
+                    totals.merge(space.zoneId(), (double) overlap, Double::sum);
+                }
             }
             double used = totals.values().stream().mapToDouble(Double::doubleValue).sum();
             occupiedNanos += used;

@@ -125,6 +125,7 @@ public final class ControlCenterView extends JPanel {
     private String vehiclePlateDraft = "MIA-5826";
     private String vehicleFlightDraft = "DEMO208";
     private String vehicleSubscriptionDraft = "";
+    private String vehicleTypeDraft = "CAR";
     private String vehicleTerminalDraft = "";
     private String vehicleGateDraft = "";
     private UserCategory vehicleCategoryDraft = UserCategory.OCCASIONAL;
@@ -155,6 +156,7 @@ public final class ControlCenterView extends JPanel {
     private List<DeviceSnapshot> lastDevices=List.of();
     private final AirportLayout airport;
     private StatisticsPanel statisticsPanel;
+    private RecoveryPanel recoveryPanel;
     private int refreshCount;
     private SimulationSettings simulationDraft;
     private List<ScenarioSimulator.VehicleTrip> lastTrips = List.of();
@@ -441,6 +443,7 @@ public final class ControlCenterView extends JPanel {
             }
             case "devices" -> devicesPanel.refresh();
             case "logs" -> { if (++refreshCount % 10 == 0) statisticsPanel.refreshData(); }
+            case "backup" -> { if (recoveryPanel != null) recoveryPanel.refreshStatus(); }
             default -> { }
         }
         lastDevices=equipment;lastSessions=sessions;
@@ -760,7 +763,11 @@ public final class ControlCenterView extends JPanel {
                 javax.swing.JOptionPane.showMessageDialog(this, text("device.recoverFirst"));
                 return;
             }
-            service.setSpaceEnabled(space.id(), true);
+            try { service.setSpaceEnabled(space.id(), true); }
+            catch (IllegalStateException failure) {
+                javax.swing.JOptionPane.showMessageDialog(this, failure.getMessage());
+                return;
+            }
             refreshLivePage();
         } else if (space.status() == ParkingSpaceStatus.FREE && chosen == 0) {
             service.setSpaceEnabled(space.id(), false);
@@ -781,7 +788,7 @@ public final class ControlCenterView extends JPanel {
                 +text("vehicle.entered")+": "+formatTime(session.enteredAt())+"\n"
                 +text("vehicle.parkedAt")+": "+formatTime(session.parkedAt())+"\n"
                 +text("vehicle.leftAt")+": "+formatTime(session.leftSpaceAt())+"\n"
-                +text("vehicle.elapsed")+": "+(session.parkedAt()==null?"—":java.time.Duration.between(session.parkedAt(),session.leftSpaceAt()==null?clock.now():session.leftSpaceAt()).toMinutes()+" "+text("common.minutes"));
+                +text("vehicle.elapsed")+": "+(session.parkedAt()==null?"—":session.parkingDurationUntil(clock.now()).toMinutes()+" "+text("common.minutes"));
     }
     /** Formats a known event instant in the local UI zone. 中文：按本地时区格式化已发生事件。 */
     private String formatTime(java.time.Instant instant){return instant==null?"—":java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(java.time.ZoneId.systemDefault()).format(instant);}
@@ -1164,6 +1171,10 @@ public final class ControlCenterView extends JPanel {
             case "simulation" -> buildSimulationPage(module);
             case "security" -> buildSecurityPage(module);
             case "vehicles" -> buildVehiclesPage(module);
+            case "backup" -> {
+                recoveryPanel = new RecoveryPanel(service, language);
+                yield recoveryPanel;
+            }
             case "logs" -> {
                 StatisticsPanel.State state = statisticsPanel == null ? null : statisticsPanel.state();
                 statisticsPanel = new StatisticsPanel(service, clock, language, state);
@@ -1225,6 +1236,14 @@ public final class ControlCenterView extends JPanel {
         JTextField subscription=new JTextField(vehicleSubscriptionDraft);
         listen(subscription,value->vehicleSubscriptionDraft=value);
         JComboBox<UserCategory> category = new JComboBox<>(UserCategory.values());
+        JComboBox<String> vehicleType = new JComboBox<>(new String[]{"CAR", "MOTORCYCLE", "VAN"});
+        vehicleType.setSelectedItem(vehicleTypeDraft);
+        vehicleType.setRenderer((list, item, index, selected, focus) ->
+                new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(list,
+                        language == UiLanguage.CHINESE ? switch (String.valueOf(item)) {
+                            case "MOTORCYCLE" -> "摩托车"; case "VAN" -> "商用车 / 小型巴士"; default -> "汽车";
+                        } : item, index, selected, focus));
+        vehicleType.addActionListener(event -> vehicleTypeDraft = (String) vehicleType.getSelectedItem());
         category.setSelectedItem(vehicleCategoryDraft);
         category.setRenderer((list, item, index, selected, focus) ->
                 new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(
@@ -1252,6 +1271,7 @@ public final class ControlCenterView extends JPanel {
         JPanel fields = new JPanel(new GridLayout(0, 2, 12, 8));
         fields.setOpaque(false);
         addSetting(fields, text("vehicle.plate"), plate);
+        addSetting(fields, language == UiLanguage.CHINESE ? "车辆类型" : "Vehicle type", vehicleType);
         addSetting(fields, text("vehicle.category"), category);
         addSetting(fields, text("vehicle.terminal"), terminal);
         addSetting(fields, text("vehicle.gate"), gate);
@@ -1282,7 +1302,7 @@ public final class ControlCenterView extends JPanel {
             return;
         }
         String flightValue = flight.getText().trim();
-        EntryRequest request = new EntryRequest(plateValue, "CAR", (UserCategory) category.getSelectedItem(), emptyAsNull(vehicleSubscriptionDraft),
+        EntryRequest request = new EntryRequest(plateValue, vehicleTypeDraft, (UserCategory) category.getSelectedItem(), emptyAsNull(vehicleSubscriptionDraft),
                 (String) gate.getSelectedItem(), flightValue.isEmpty() ? null : flightValue,
                 (String) terminal.getSelectedItem(), null, java.time.Duration.ofMinutes((Integer) duration.getValue()),
                 accessible.isSelected(), charging.isSelected());
@@ -1314,9 +1334,17 @@ public final class ControlCenterView extends JPanel {
         JScrollPane scroll=new JScrollPane(table);scroll.setColumnHeaderView(table.getTableHeader());scroll.setPreferredSize(new Dimension(900,Math.min(300,Math.max(90,sessions.size()*30+30))));panel.add(scroll);
         JPanel actions=new JPanel(new FlowLayout(FlowLayout.RIGHT));actions.setOpaque(false);
         JButton details=new UiButton(text("vehicle.details"));JButton advance=new UiButton(text("vehicle.advance"));
+        JButton correct = new UiButton(language == UiLanguage.CHINESE ? "巡逻引导移回原车位" : "Patrol: move to assigned space");
+        correct.addActionListener(event -> {
+            int row = table.getSelectedRow();
+            if (row >= 0 && !simulator.correctMisparking(sessions.get(row).id()))
+                javax.swing.JOptionPane.showMessageDialog(this, language == UiLanguage.CHINESE
+                        ? "请选择已错停的车辆，并确认原车位和两侧设备可用。" : "Select a misparked vehicle and check the assigned space/devices.");
+            refreshPage("vehicles");
+        });
         details.addActionListener(e->{int row=table.getSelectedRow();if(row>=0)javax.swing.JOptionPane.showMessageDialog(this,sessionDetails(sessions.get(row)),sessions.get(row).entry().plate(),javax.swing.JOptionPane.INFORMATION_MESSAGE);});
         advance.addActionListener(e->{int row=table.getSelectedRow();if(row>=0)trips.stream().filter(t->t.sessionId().equals(sessions.get(row).id())).findFirst().ifPresent(this::advanceVehicle);});
-        actions.add(details);actions.add(advance);panel.add(actions);if(!sessions.isEmpty())table.setRowSelectionInterval(0,0);fitHeight(panel);return panel;
+        actions.add(details);actions.add(correct);actions.add(advance);panel.add(actions);if(!sessions.isEmpty())table.setRowSelectionInterval(0,0);fitHeight(panel);return panel;
     }
 
     private String vehicleFlightInfo(ScenarioSimulator.VehicleTrip trip) {
@@ -1848,7 +1876,7 @@ public final class ControlCenterView extends JPanel {
 
     /** Returns the effective handling state, including this run's local overrides. 中文：读取告警处理状态及本次运行的界面覆盖值。 */
     private AlertState alertState(Incident incident) {
-        return alertStates.getOrDefault(incident.id(), incident.resolved() ? AlertState.RESOLVED : AlertState.NEW);
+        return incident.resolved() ? AlertState.RESOLVED : alertStates.getOrDefault(incident.id(), AlertState.NEW);
     }
 
     /** Tests whether an incident matches the selected status filter. 中文：判断告警是否符合当前状态筛选。 */

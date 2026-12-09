@@ -30,7 +30,7 @@
 ├── docs/                   # 项目文档与需求参考资料
 │   ├── AGENTS.md           # 开发约定，不作为六项最终材料之一
 │   ├── description.md      # 项目需求文档
-│   ├── 老师的要求.md       # 课程要求和交付说明
+│   ├── archive/            # 课程要求、阶段提交、需求 PDF 和交互演示
 │   └── assets/             # docs 中引用的项目图示
 │       ├── airport-map.png
 │       ├── placement-system.png
@@ -42,7 +42,7 @@
 └── ...                     # 其他项目文件
 ```
 
-`docs/description.md` 是项目需求文档；`docs/老师的要求.md` 记录课程与交付要求。`docs/assets/airport-map.png` 和 `docs/assets/placement-system.png` 是需求文档关联的参考图示。维护目录时保留这些相对路径，文档和图示的具体内容以原文件为准。
+`docs/description.md` 是项目需求文档；`docs/archive/老师的要求.md` 记录课程与交付要求。`docs/assets/airport-map.png` 和 `docs/assets/placement-system.png` 是需求文档关联的参考图示。维护目录时保留这些相对路径，文档和图示的具体内容以原文件为准。
 
 根据实际程序需要增删目录。运行时资源应能从提交包中的相对路径读取，不得依赖个人电脑上的绝对路径或 IDE 工作目录。最终 `files.zip` 中必须保留名为 `files` 的主文件夹及其子目录结构；`sources.zip` 只放 Java 源文件并保留 package 结构，不要加入 `.idea/`、`out/` 或编译产物。
 
@@ -95,7 +95,7 @@
 
 # 需求说明与分工
 
-依据 [项目需求](description.md) 和 [老师的补充说明](老师的要求2.md)。每项功能实现后，由负责人将 `[ ]` 改为 `[x]`。
+依据 [项目需求](description.md) 和 [老师的补充说明](archive/老师的要求2.md)。每项功能实现后，由负责人将 `[ ]` 改为 `[x]`。
 
 ## 组员一 · 核心业务与恢复
 
@@ -164,7 +164,7 @@
 
 ## ER 图与数据库模型基线
 
-以下 ER 图沿用[第一次课堂提交中的 “MIA Parking Management System ER Diagram”](第一次课堂提交.md#mia-parking-management-system-er-diagram)，是持久化模块和 `db.sql` 的初始设计基线。
+以下 ER 图沿用[第一次课堂提交中的 “MIA Parking Management System ER Diagram”](archive/第一次课堂提交.md#mia-parking-management-system-er-diagram)，是持久化模块和 `db.sql` 的初始设计基线。
 
 ![MIA Parking Management System ER Diagram](assets/5ed3258104af611c8e171ef647c94df1.png)
 
@@ -177,7 +177,7 @@
 
 ![机场停车管理系统整体结构图](assets/parking-system-architecture.jpg)
 
-`docs/MIA_机场停车场管理_交互演示.html` 是用于功能流程和界面样式参考的前端交互演示文件。正式应用仍按本项目技术约束使用原生 Java 桌面界面实现。
+`docs/archive/MIA_机场停车场管理_交互演示.html` 是用于功能流程和界面样式参考的前端交互演示文件。正式应用仍按本项目技术约束使用原生 Java 桌面界面实现。
 
 | 模块 | 负责人 | 职责 |
 | --- | --- | --- |

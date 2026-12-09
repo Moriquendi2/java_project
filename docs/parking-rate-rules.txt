@@ -1,0 +1,70 @@
+Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+
+MIA Parking Management System
+Parking rate and settlement rules
+
+Billable time
+-------------
+Add the sensor-confirmed parking intervals for the visit, including any time
+spent in a wrong space. Time spent driving from the entrance, between spaces,
+or to the exit is excluded. Zero billable time has a zero base fee.
+
+Tariff tiers
+------------
+Each XML rate specifies a unit (HOUR, DAY, WEEK), an inclusive upper limit
+(through), and the cumulative price (amount). For example, 20.00 through
+three hours means a total of 20.00 for that tier. It is a single tier charge.
+Within each unit, prices must be nondecreasing. HOUR and DAY tiers must cover
+through 24 hours and 3 days. WEEK has one fixed tier through one week.
+Amounts use two decimal places. MySQL mode reads the XML saved at deployment.
+Existing databases keep their deployed rates. To try the updated example
+rates and pass, initialize a separate database from the updated XML.
+
+- Under 24 hours, round up to a started hour and select the first hourly
+  tier that covers that number. Exactly 24 hours uses the daily tariff.
+- From 24 hours to 3 days, round up to a started day and choose its daily tier.
+- Above 3 days and below 7 days, charge the three-day tier plus the one-day
+  tier for each additional started day, capped at the weekly price.
+- For a week or longer, charge each complete seven-day block at the fixed
+  weekly price. Price the remaining time using the same short-stay rules.
+
+MIA examples before discounts or fines
+--------------------------------------
+90 minutes = 20.00. Exactly 24 hours = 50.00. Four days = 160.00.
+Exactly one week = 180.00. Two weeks plus two days = 440.00.
+Regional Airport uses the same calculation with separately configured prices.
+
+Discounts and settlement
+------------------------
+- Occasional users pay the full parking charge by card, mobile payment, or
+  subscription card at the exit.
+- Subscribers receive 20% off the parking charge and use automatic debit.
+- Airport employees receive 50% off when billable time is strictly under
+  24 hours. Their parking charge is recorded for monthly debit.
+- Airline staff receive 50% off for any duration and use automatic debit.
+- Professional transport requires an active monthly pass at entry. The pass
+  covers unlimited visits of up to and including 24 billable hours per visit.
+  Membership ID, category, and validity dates are verified against the
+  airport configuration. The monthly pass amount is configured on the pass.
+  The prototype records one simulated automatic monthly debit per pass and
+  UTC calendar month. A visit above 24 hours loses the included parking
+  benefit and is billed automatically at the full tariff with the overstay
+  fine. Extra charges are recorded at exit.
+
+The requirement specifies a monthly flat-rate plan but does not set its
+amount. The sample XML configures 300.00 for MIA and 240.00 for Regional
+Airport. Deployments can set a different positive amount in their XML.
+
+Discounts apply only to the base fee, which is rounded to two decimals using
+half-up rounding before fines are added. Cash is refused. A failed payment
+keeps the session active and the barrier closed for retry. Payments, automatic
+debits and monthly accounting are simulated within the prototype.
+
+Fines
+-----
+Apply each category at most once per visit. Categories may be added together.
+Unresolved wrong-space parking costs 75.00. Unauthorized accessible-space
+use costs 150.00, including after correction. Overstaying the authorized
+duration, including the professional 24-hour limit, costs 100.00. These
+amounts and the treatment of stays between three days and a week are
+prototype policy choices where the assignment leaves the details open.

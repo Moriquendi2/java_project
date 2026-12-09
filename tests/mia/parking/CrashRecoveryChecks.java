@@ -55,7 +55,8 @@ public final class CrashRecoveryChecks {
     /** Starts a child with the exact compiled acceptance classpath. 中文：使用验收编译结果的完整类路径启动子进程。 */
     private static Process start(String mode, Path directory, String airport, Path log) throws Exception {
         String java = Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
-        return new ProcessBuilder(java, "-Djava.awt.headless=true", "-cp", System.getProperty("java.class.path"),
+        return new ProcessBuilder(java, "-Djava.awt.headless=true", "-Dstdout.encoding=UTF-8",
+                "-Dstderr.encoding=UTF-8", "-cp", System.getProperty("java.class.path"),
                 CrashRecoveryChecks.class.getName(), mode, directory.toString(), airport)
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
     }

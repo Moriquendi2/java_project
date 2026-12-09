@@ -11,6 +11,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Check compilation failed.' }
 # 中文：图片输出始终位于项目 out/checks，避免依赖调用者的工作目录。
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.TariffChecks
+    if ($LASTEXITCODE -ne 0) { throw 'B-module tariff checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CoreChecks
     if ($LASTEXITCODE -ne 0) { throw 'A-module checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CrashRecoveryChecks

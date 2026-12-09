@@ -215,46 +215,121 @@ CREATE TABLE IF NOT EXISTS INCIDENT (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Demonstration layout and reference data. Reimports preserve existing settings.
+CREATE TABLE IF NOT EXISTS SITE_IMPORT (
+    import_id TINYINT NOT NULL PRIMARY KEY,
+    imported_at DATETIME(6) NOT NULL,
+    CHECK (import_id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS SITE_CONFIGURATION (
+    config_id TINYINT NOT NULL PRIMARY KEY,
+    layout_xml MEDIUMTEXT NOT NULL,
+    CHECK (config_id = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS SPACE_RUNTIME (
+    space_id VARCHAR(32) NOT NULL PRIMARY KEY,
+    space_status VARCHAR(20) NOT NULL,
+    assigned_plate VARCHAR(32) NULL,
+    FOREIGN KEY (space_id) REFERENCES PARKING_SPACE (space_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS SESSION_RUNTIME (
+    session_id VARCHAR(36) NOT NULL PRIMARY KEY,
+    relocating BOOLEAN NOT NULL,
+    declared_flight VARCHAR(20) NULL,
+    declared_airline VARCHAR(100) NULL,
+    subscription_code VARCHAR(50) NULL,
+    preferred_zone VARCHAR(20) NULL,
+    FOREIGN KEY (session_id) REFERENCES PARKING_SESSION (session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS TRANSPORT_MONTHLY_RATE (
+    rate_id TINYINT NOT NULL PRIMARY KEY,
+    monthly_fee DECIMAL(12, 2) NOT NULL,
+    CHECK (rate_id = 1 AND monthly_fee > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS MEMBERSHIP_CHARGE (
+    membership_id VARCHAR(50) NOT NULL,
+    period_start DATE NOT NULL,
+    amount DECIMAL(12, 2) NOT NULL,
+    status ENUM('PAID', 'FAILED') NOT NULL,
+    recorded_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (membership_id, period_start),
+    FOREIGN KEY (membership_id) REFERENCES MEMBERSHIP (membership_id),
+    CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+SET @mia_load_demo = COALESCE(@mia_seed_demo, 1)
+    AND NOT EXISTS (SELECT 1 FROM SITE_IMPORT WHERE import_id = 1);
 START TRANSACTION;
 
 INSERT INTO PARKING_ZONE (zone_id, zone_name, description, capacity)
-VALUES
-    ('A', 'Zone A', 'Near Terminal A', 4),
-    ('B', 'Zone B', 'Near Terminal B', 4),
-    ('C', 'Zone C', 'Long-stay and remote parking', 4)
+SELECT * FROM (VALUES
+    ROW('A', 'Zone A', 'Near Terminal A', 4),
+    ROW('B', 'Zone B', 'Near Terminal B', 4),
+    ROW('C', 'Zone C', 'Long-stay and remote parking', 4)
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE
     zone_id = PARKING_ZONE.zone_id;
 
-INSERT INTO TERMINAL (terminal_id, terminal_name) VALUES
-    ('A', 'Terminal A'), ('B', 'Terminal B')
+INSERT INTO TERMINAL (terminal_id, terminal_name)
+SELECT * FROM (VALUES
+    ROW('A', 'Terminal A'),
+    ROW('B', 'Terminal B')
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE terminal_id = TERMINAL.terminal_id;
 
-INSERT INTO GATE (gate_id, gate_type) VALUES
-    ('EAST', 'BOTH'), ('WEST', 'BOTH'), ('SOUTH', 'BOTH')
+INSERT INTO GATE (gate_id, gate_type)
+SELECT * FROM (VALUES
+    ROW('EAST', 'BOTH'),
+    ROW('WEST', 'BOTH'),
+    ROW('SOUTH', 'BOTH')
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE gate_id = GATE.gate_id;
 
-INSERT INTO PARKING_SPACE
-    (space_id, zone_id, aisle_code, space_number, label, space_type, long_stay, `accessible`, ev_charging)
-VALUES
-    ('A01', 'A', 'X', '01', 'A01', 'GENERAL', FALSE, FALSE, TRUE),
-    ('A02', 'A', 'X', '02', 'A02', 'GENERAL', FALSE, TRUE, FALSE),
-    ('A03', 'A', 'X', '03', 'A03', 'MOTORCYCLE', FALSE, FALSE, FALSE),
-    ('A04', 'A', 'X', '04', 'A04', 'EMPLOYEE_RESERVED', FALSE, TRUE, FALSE),
-    ('B01', 'B', 'X', '01', 'B01', 'GENERAL', FALSE, FALSE, TRUE),
-    ('B02', 'B', 'X', '02', 'B02', 'GENERAL', FALSE, TRUE, FALSE),
-    ('B03', 'B', 'X', '03', 'B03', 'AIRLINE_RESERVED', FALSE, FALSE, FALSE),
-    ('B04', 'B', 'X', '04', 'B04', 'COMMERCIAL', FALSE, FALSE, FALSE),
-    ('C01', 'C', 'X', '01', 'C01', 'GENERAL', TRUE, FALSE, TRUE),
-    ('C02', 'C', 'X', '02', 'C02', 'GENERAL', TRUE, TRUE, FALSE),
-    ('C03', 'C', 'X', '03', 'C03', 'MOTORCYCLE', TRUE, FALSE, FALSE),
-    ('C04', 'C', 'X', '04', 'C04', 'PROFESSIONAL_TRANSPORT', FALSE, FALSE, FALSE)
+INSERT INTO PARKING_SPACE (space_id, zone_id, aisle_code, space_number, label, space_type, long_stay, `accessible`, ev_charging)
+SELECT * FROM (VALUES
+    ROW('A01', 'A', 'X', '01', 'A01', 'GENERAL', FALSE, FALSE, TRUE),
+    ROW('A02', 'A', 'X', '02', 'A02', 'GENERAL', FALSE, TRUE, FALSE),
+    ROW('A03', 'A', 'X', '03', 'A03', 'MOTORCYCLE', FALSE, FALSE, FALSE),
+    ROW('A04', 'A', 'X', '04', 'A04', 'EMPLOYEE_RESERVED', FALSE, TRUE, FALSE),
+    ROW('B01', 'B', 'X', '01', 'B01', 'GENERAL', FALSE, FALSE, TRUE),
+    ROW('B02', 'B', 'X', '02', 'B02', 'GENERAL', FALSE, TRUE, FALSE),
+    ROW('B03', 'B', 'X', '03', 'B03', 'AIRLINE_RESERVED', FALSE, FALSE, FALSE),
+    ROW('B04', 'B', 'X', '04', 'B04', 'COMMERCIAL', FALSE, FALSE, FALSE),
+    ROW('C01', 'C', 'X', '01', 'C01', 'GENERAL', TRUE, FALSE, TRUE),
+    ROW('C02', 'C', 'X', '02', 'C02', 'GENERAL', TRUE, TRUE, FALSE),
+    ROW('C03', 'C', 'X', '03', 'C03', 'MOTORCYCLE', TRUE, FALSE, FALSE),
+    ROW('C04', 'C', 'X', '04', 'C04', 'PROFESSIONAL_TRANSPORT', FALSE, FALSE, FALSE)
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE space_id = PARKING_SPACE.space_id;
 
-INSERT INTO SPACE_TERMINAL (space_id, terminal_id, walking_distance_m) VALUES
-    ('A01', 'A', 100), ('A02', 'A', 80), ('A03', 'A', 140), ('A04', 'A', 90),
-    ('B01', 'B', 100), ('B02', 'B', 80), ('B03', 'B', 140), ('B04', 'B', 160),
-    ('C01', 'A', 550), ('C02', 'A', 500), ('C03', 'A', 580), ('C04', 'A', 450),
-    ('C01', 'B', 560), ('C02', 'B', 510), ('C03', 'B', 590), ('C04', 'B', 440)
+INSERT INTO SPACE_TERMINAL (space_id, terminal_id, walking_distance_m)
+SELECT * FROM (VALUES
+    ROW('A01', 'A', 100),
+    ROW('A02', 'A', 80),
+    ROW('A03', 'A', 140),
+    ROW('A04', 'A', 90),
+    ROW('B01', 'B', 100),
+    ROW('B02', 'B', 80),
+    ROW('B03', 'B', 140),
+    ROW('B04', 'B', 160),
+    ROW('C01', 'A', 550),
+    ROW('C02', 'A', 500),
+    ROW('C03', 'A', 580),
+    ROW('C04', 'A', 450),
+    ROW('C01', 'B', 560),
+    ROW('C02', 'B', 510),
+    ROW('C03', 'B', 590),
+    ROW('C04', 'B', 440)
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE walking_distance_m = SPACE_TERMINAL.walking_distance_m;
 
 INSERT INTO SPACE_GATE (space_id, gate_id, driving_distance_m)
@@ -266,27 +341,38 @@ SELECT s.space_id, g.gate_id,
            ELSE 650
        END + 20 * CAST(RIGHT(s.space_id, 2) AS UNSIGNED)
 FROM PARKING_SPACE s CROSS JOIN GATE g
-WHERE s.space_id IN ('A01', 'A02', 'A03', 'A04', 'B01', 'B02', 'B03', 'B04',
+WHERE @mia_load_demo
+  AND s.space_id IN ('A01', 'A02', 'A03', 'A04', 'B01', 'B02', 'B03', 'B04',
                      'C01', 'C02', 'C03', 'C04')
   AND g.gate_id IN ('EAST', 'WEST', 'SOUTH')
 ON DUPLICATE KEY UPDATE driving_distance_m = SPACE_GATE.driving_distance_m;
 
-INSERT INTO AIRLINE (airline_id, airline_name) VALUES
-    ('MA', 'MIA Air'), ('ST', 'Sky Transport')
+INSERT INTO AIRLINE (airline_id, airline_name)
+SELECT * FROM (VALUES
+    ROW('MA', 'MIA Air'),
+    ROW('ST', 'Sky Transport')
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE airline_id = AIRLINE.airline_id;
 
-INSERT INTO FLIGHT (airline_id, terminal_id, flight_number, direction, scheduled_at) VALUES
-    ('MA', 'A', 'MA101', 'DEPARTURE', '2026-11-26 10:00:00'),
-    ('MA', 'B', 'MA102', 'ARRIVAL', '2026-11-26 12:30:00'),
-    ('ST', 'B', 'ST201', 'DEPARTURE', '2026-11-26 16:00:00'),
-    ('ST', 'A', 'ST202', 'ARRIVAL', '2026-11-26 18:30:00')
+INSERT INTO FLIGHT (airline_id, terminal_id, flight_number, direction, scheduled_at)
+SELECT * FROM (VALUES
+    ROW('MA', 'A', 'MA101', 'DEPARTURE', '2026-11-26 10:00:00'),
+    ROW('MA', 'B', 'MA102', 'ARRIVAL', '2026-11-26 12:30:00'),
+    ROW('ST', 'B', 'ST201', 'DEPARTURE', '2026-11-26 16:00:00'),
+    ROW('ST', 'A', 'ST202', 'ARRIVAL', '2026-11-26 18:30:00')
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE flight_id = FLIGHT.flight_id;
 
-INSERT INTO MEMBERSHIP (membership_id, customer_category, valid_from) VALUES
-    ('DEMO-SUB', 'SUBSCRIBER', '2026-01-01 00:00:00'),
-    ('DEMO-EMP', 'AIRPORT_EMPLOYEE', '2026-01-01 00:00:00'),
-    ('DEMO-AIR', 'AIRLINE_STAFF', '2026-01-01 00:00:00'),
-    ('DEMO-TRN', 'PROFESSIONAL_TRANSPORT', '2026-01-01 00:00:00')
+INSERT INTO MEMBERSHIP (membership_id, customer_category, valid_from)
+SELECT * FROM (VALUES
+    ROW('DEMO-SUB', 'SUBSCRIBER', '2026-01-01 00:00:00'),
+    ROW('DEMO-EMP', 'AIRPORT_EMPLOYEE', '2026-01-01 00:00:00'),
+    ROW('DEMO-AIR', 'AIRLINE_STAFF', '2026-01-01 00:00:00'),
+    ROW('DEMO-TRN', 'PROFESSIONAL_TRANSPORT', '2026-01-01 00:00:00')
+) AS demo
+WHERE @mia_load_demo
 ON DUPLICATE KEY UPDATE membership_id = MEMBERSHIP.membership_id;
 
 COMMIT;

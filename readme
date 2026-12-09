@@ -4,9 +4,9 @@ MIA 机场停车管理系统 —— A 部分完成版，与现有 C 模块集成
 1. 交付范围
 本版本完成 divide.docx 中 A 的停车核心与恢复，并接入原有 Swing 控制台、
 设备模拟和统一时钟。默认启动正式 DefaultParkingControlService。
-B 的正式费率、优惠、罚款、支付授权、JDBC 运营持久化、XML 首次导入和历史统计
-仍按小组分工由 B 完成；当前 DemoSettlementPolicy 保留原示例每小时 10 的收费，
-不得将该价格或内存统计当作老师要求的完整 B 功能。
+MySQL 模式已接入 JDBC 运营持久化、XML 首次导入和历史统计。
+停车结算读取 XML 费率，应用用户折扣、罚款及专业运输月包规则。支付与扣款通过设备模拟。
+英文计算规则见 docs/parking-rate-rules.txt。
 完整 A 说明及共享接口约定见 docs/A_实现与交接说明.txt。
 
 2. 环境与快速运行
@@ -74,14 +74,25 @@ MIA 使用 files/runtime/MIA-01.snapshot，第二机场使用 REG-02.snapshot。
 对应 .snapshot，再将该文件移出运行目录。更换机场 XML/数据库的正式部署流程属 B。
 布局编辑仍要求暂停且没有活动车辆；编辑后的布局随检查点保留，下一次启动会恢复。
 
-6. 数据库现状
-lib/mysql-connector-j-9.7.0.jar 沿用原包；db.sql 沿用原文件，没有重置本机数据库。
-如需运行原来的独立 JDBC 连通演示：启动 MySQL，导入 db.sql，将
-files/database.properties.example 复制为 files/database.properties 并填写本机凭据，然后：
-  .\build.ps1
-  java -cp "out;lib/mysql-connector-j-9.7.0.jar" mia.parking.infrastructure.persistence.DatabaseDemo
-填写数据库配置不会自动把 Swing 演示切换为 JDBC。实际密码由运行环境填写，未打包。
-files.zip 包含 files 主目录、配置示例及 files/lib 中的原 JDBC 驱动，保留相对结构。
+6. MySQL 与机场 XML
+使用 MySQL 8.4 和项目自带的 Connector/J。从空数据库部署时，在 MySQL 客户端
+的同一会话设置 SET @mia_seed_demo = 0;，然后 SOURCE db.sql。
+复制 files/database.properties.example 为 files/database.properties 并填写本机凭据。
+从项目目录运行：
+  .\run.ps1 --mysql
+  .\run.ps1 --mysql --site=files/regional.xml
+也可在打包目录运行：
+  java -jar project.jar --mysql
+默认导入 files/mia.xml。导入成功后，从 MySQL 读取配置和历史数据，XML 可移除。
+已部署的数据库继续使用其中保存的费率。要试用新版样例阶梯费率和 DEMO-TRN 月包，
+请按下述方式部署到独立库。样例月包在模拟时间 2026 年 12 月内有效。
+更换机场需停止应用，并部署到新库或在备份后重建旧库。重建会清空旧库的布局、
+停车会话、结算和告警。切换时请用单独的 --data-dir=PATH 保存设备检查点。
+旧版 TSV 或 SQL 演示数据可保留在原库，XML 部署使用独立的空库。
+如需使用其他库名，请同步修改 db.sql 开头的 CREATE DATABASE、USE 和连接 URL。
+XML 结构见 files/README.txt。默认 A/C 内存演示仍可用：
+  .\run.ps1
+  .\run.ps1 --demo-airport=regional
 
 7. 目录
 src/：纯 Java 源码，按 package 保留结构。

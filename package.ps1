@@ -1,4 +1,4 @@
-# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+﻿# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
 # Build reviewable A/C integration artifacts; the final group report belongs to the team.
 # 中文：生成可复核的 A/C 联调材料，小组最终报告由全组完成。
 param([string]$Destination = (Join-Path $PSScriptRoot 'dist'))

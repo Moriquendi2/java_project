@@ -1,4 +1,4 @@
-# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+﻿# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
 # 中文：先编译项目，再使用编译结果和 JDBC 驱动启动 Swing 应用。
 $ErrorActionPreference = 'Stop'
 

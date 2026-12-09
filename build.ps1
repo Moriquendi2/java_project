@@ -1,4 +1,4 @@
-# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+﻿# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
 # 中文：使用 JDK 21 编译项目中的全部 Java 源码。
 $ErrorActionPreference = 'Stop'
 

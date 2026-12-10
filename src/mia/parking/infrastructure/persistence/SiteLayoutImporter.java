@@ -53,9 +53,21 @@ public final class SiteLayoutImporter {
 
     /** Uses the same tariff rules for the offline demonstration. */
     public static TariffSettlementPolicy offlineTariff(Path file) {
+        return offlineTariff(file, null);
+    }
+
+    /** Binds editable run-only membership data to the same XML rates. 中文：把本次运行可编辑会员接入同一 XML 费率。 */
+    public static TariffSettlementPolicy offlineTariff(Path file, InMemoryParkingRepository repository) {
         var site = AirportXml.read(read(file));
         BigDecimal monthlyFee = site.passes().stream().findFirst()
                 .map(AirportXml.Pass::monthlyAmount).orElse(BigDecimal.ZERO);
+        if (repository != null) {
+            var members = new java.util.ArrayList<mia.parking.core.domain.Membership>();
+            site.members().forEach(m -> members.add(new mia.parking.core.domain.Membership(m.id(), m.category(), m.from(), m.until(), true)));
+            site.passes().forEach(m -> members.add(new mia.parking.core.domain.Membership(m.id(), mia.parking.core.domain.UserCategory.PROFESSIONAL_TRANSPORT, m.from(), m.until(), true)));
+            repository.configureMemberships(members, monthlyFee);
+            return new TariffSettlementPolicy(site.rates(), monthlyFee, repository::activeMembership);
+        }
         return new TariffSettlementPolicy(site.rates(), monthlyFee, (entry, at) -> {
             if (entry.userCategory() == mia.parking.core.domain.UserCategory.PROFESSIONAL_TRANSPORT) {
                 return site.passes().stream().anyMatch(pass -> pass.id().equals(entry.subscriptionId())

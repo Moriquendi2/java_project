@@ -1,0 +1,5 @@
+# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+# Prepare an isolated schema ending in _test; never point this at operational data.
+jdbc.url=jdbc:mysql://localhost:3306/mia_parking_test?serverTimezone=UTC
+jdbc.username=replace_with_local_test_user
+jdbc.password=replace_with_local_test_password

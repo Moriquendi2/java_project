@@ -14,6 +14,7 @@ import mia.parking.core.domain.AirportLayout;
 import mia.parking.simulation.scenario.DemoAirports;
 import mia.parking.ui.ControlCenterView;
 import mia.parking.ui.UiLanguage;
+import mia.parking.infrastructure.config.ApplicationPaths;
 
 /** Native Swing composition root for the integrated A/C demonstration.
  * 中文：A/C 集成演示的原生 Swing 装配入口。
@@ -101,11 +102,6 @@ public final class ParkingApplication {
      * 中文：从 JAR 或项目目录定位运行文件，避免依赖调用者的工作目录。
      */
     static Path applicationDirectory() {
-        try {
-            Path code = Path.of(ParkingApplication.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            return java.nio.file.Files.isRegularFile(code) ? code.getParent()
-                    : code.getFileName().toString().equals("checks") ? code.getParent().getParent()
-                    : code.getFileName().toString().equals("out") ? code.getParent() : code;
-        } catch (java.net.URISyntaxException failure) { throw new IllegalStateException("Cannot locate application files.", failure); }
+        return ApplicationPaths.root();
     }
 }

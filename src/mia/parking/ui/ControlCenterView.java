@@ -156,6 +156,10 @@ public final class ControlCenterView extends JPanel {
     private List<DeviceSnapshot> lastDevices=List.of();
     private final AirportLayout airport;
     private StatisticsPanel statisticsPanel;
+    private SettlementPanel settlementPanel;
+    private MembershipPanel membershipPanel;
+    private SettlementPanel.State settlementDraft;
+    private MembershipPanel.State membershipDraft;
     private RecoveryPanel recoveryPanel;
     private int refreshCount;
     private SimulationSettings simulationDraft;
@@ -195,6 +199,8 @@ public final class ControlCenterView extends JPanel {
      * 中文：按当前语言重新构建控制中心界面。
      */
     private void rebuildInterface() {
+        if (settlementPanel != null) { settlementDraft = settlementPanel.state(); settlementPanel.disposePage(); }
+        if (membershipPanel != null) { membershipDraft = membershipPanel.state(); membershipPanel.disposePage(); }
         java.awt.Point position = contentScroll == null ? new java.awt.Point() : contentScroll.getViewport().getViewPosition();
         StatisticsPanel.State query = statisticsPanel == null ? null : statisticsPanel.state();
         removeAll();
@@ -264,7 +270,7 @@ public final class ControlCenterView extends JPanel {
         left.add(brand);
 
         JLabel statusDot = label("●", 11, UiTheme.GREEN, true);
-        JLabel status = label(text("status.demo"), 11, UiTheme.MUTED, false);
+        JLabel status = label(service.isPersistent() ? (language == UiLanguage.CHINESE ? "MySQL 模式 · 历史记录已接入" : "MySQL · Persistent history connected") : text("status.demo"), 11, UiTheme.MUTED, false);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
         right.setOpaque(false);
         right.add(statusDot);
@@ -389,6 +395,8 @@ public final class ControlCenterView extends JPanel {
     /** Refreshes live data before navigating to a connected console page. 中文：进入已接入页面前刷新业务快照。 */
     private void openModule(String moduleId) {
         selectedModuleId = moduleId;
+        if ("fees".equals(moduleId)) { settlementPanel.refreshData(); showModule(moduleId); return; }
+        if ("users".equals(moduleId)) { membershipPanel.refreshData(); showModule(moduleId); return; }
         if ("logs".equals(moduleId)) { statisticsPanel.refreshData(); showModule(moduleId); return; }
         if (List.of("dashboard", "spaces", "devices", "simulation", "security", "vehicles", "logs").contains(moduleId)) {
             refreshPage(moduleId);
@@ -401,6 +409,9 @@ public final class ControlCenterView extends JPanel {
      * 中文：刷新业务快照并重建仪表盘页面。
      */
     private void refreshLivePage() {
+        // New-page writes run in the background; do not wait for their core lock on the EDT.
+        // 中文：新业务页写入在后台执行，定时器不在 EDT 等待核心锁。
+        if (settlementPanel != null && settlementPanel.busy || membershipPanel != null && membershipPanel.busy) return;
         snapshot = service.getDashboardSnapshot();
         List<ScenarioSimulator.VehicleTrip> trips = simulator.activeTrips();
         List<ParkingSession> sessions=service.getActiveSessions();
@@ -443,6 +454,8 @@ public final class ControlCenterView extends JPanel {
             }
             case "devices" -> devicesPanel.refresh();
             case "logs" -> { if (++refreshCount % 10 == 0) statisticsPanel.refreshData(); }
+            case "fees" -> { if (++refreshCount % 10 == 0) settlementPanel.refreshData(); }
+            case "users" -> { if (++refreshCount % 10 == 0) membershipPanel.refreshData(); }
             case "backup" -> { if (recoveryPanel != null) recoveryPanel.refreshStatus(); }
             default -> { }
         }
@@ -544,7 +557,7 @@ public final class ControlCenterView extends JPanel {
             choices.setRenderer((list,item,index,selected,focus)->new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(list,anomalyText(item),index,selected,focus));
             if(javax.swing.JOptionPane.showConfirmDialog(this,choices,text("dashboard.inject"),javax.swing.JOptionPane.OK_CANCEL_OPTION)==javax.swing.JOptionPane.OK_OPTION)
                 simulator.startScenario((SimulationSettings.Anomaly)choices.getSelectedItem());refreshPage("dashboard");});controls.add(inject);
-        JComboBox<Integer> rate=new JComboBox<>(new Integer[]{1,4,12});rate.setSelectedItem(simulator.settings().timeMultiplier());
+        JComboBox<Integer> rate=simulationSpeedSelector(simulator.settings().timeMultiplier());
         rate.setToolTipText(text("sim.time"));rate.addActionListener(event->{var current=simulator.settings();simulator.configure(new SimulationSettings(current.maxConcurrentVehicles(),current.arrivalIntervalSeconds(),
                 current.parkingDurationMinutes(),current.travelDurationMinutes(),(Integer)rate.getSelectedItem(),current.zoneWeights(),current.anomalyPercent(),current.anomaly()));});controls.add(rate);
         JPanel bottom=new JPanel(new BorderLayout());bottom.setOpaque(false);bottom.add(scene,BorderLayout.NORTH);bottom.add(controls,BorderLayout.CENTER);
@@ -852,8 +865,7 @@ public final class ControlCenterView extends JPanel {
         Map<String,JSpinner> zoneWeights=new java.util.LinkedHashMap<>();
         airport.zones().forEach(zone->zoneWeights.put(zone.id(),spinner(settings.zoneWeights().getOrDefault(zone.id(),0),0,100,1)));
         JSpinner anomalyRate = spinner(settings.anomalyPercent(), 0, 100, 5);
-        JComboBox<Integer> multiplier = new JComboBox<>(new Integer[]{1, 4, 12});
-        multiplier.setSelectedItem(settings.timeMultiplier());
+        JComboBox<Integer> multiplier = simulationSpeedSelector(settings.timeMultiplier());
         JComboBox<SimulationSettings.Anomaly> anomaly = new JComboBox<>(SimulationSettings.Anomaly.values());
         anomaly.setRenderer((list, item, index, selected, focus) ->
                 new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(
@@ -942,6 +954,32 @@ public final class ControlCenterView extends JPanel {
         fitHeight(presets);
         page.add(presets);
         return page;
+    }
+
+    /** Creates a localized speed selector while keeping integer multipliers as model values.
+     * 中文：创建本地化倍速选择器，同时保留整数倍率作为模型值。
+     */
+    private JComboBox<Integer> simulationSpeedSelector(int selectedMultiplier) {
+        JComboBox<Integer> selector = new JComboBox<>(new Integer[]{1, 4, 12});
+        selector.setRenderer((list, item, index, selected, focus) ->
+                new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(
+                        list, simulationSpeedText(item), index, selected, focus));
+        selector.setPrototypeDisplayValue(12);
+        selector.setSelectedItem(selectedMultiplier);
+        return selector;
+    }
+
+    /** Returns the localized label for a supported simulation multiplier.
+     * 中文：返回支持的仿真倍率对应的本地化说明。
+     */
+    private String simulationSpeedText(Integer multiplier) {
+        if (multiplier == null) return "";
+        return text(switch (multiplier) {
+            case 1 -> "sim.speed.realtime";
+            case 4 -> "sim.speed.accelerated";
+            case 12 -> "sim.speed.fastForward";
+            default -> multiplier + "×";
+        });
     }
 
     /** Shows live scenario trips and their selected target zone. 中文：展示演练期间的活动车辆和分区目标。 */
@@ -1171,6 +1209,14 @@ public final class ControlCenterView extends JPanel {
             case "simulation" -> buildSimulationPage(module);
             case "security" -> buildSecurityPage(module);
             case "vehicles" -> buildVehiclesPage(module);
+            case "fees" -> {
+                settlementPanel = new SettlementPanel(service, devices, clock, simulator, language, settlementDraft);
+                yield settlementPanel;
+            }
+            case "users" -> {
+                membershipPanel = new MembershipPanel(service, clock, language, membershipDraft);
+                yield membershipPanel;
+            }
             case "backup" -> {
                 recoveryPanel = new RecoveryPanel(service, language);
                 yield recoveryPanel;

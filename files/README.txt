@@ -1,14 +1,19 @@
 Team 7: Hao Yang, Zexuan Li, Haolin Chen.
-Runtime files for the A/C integrated demonstration.
-运行文件：数据库凭据示例；默认检查点自动写入 runtime/。
+Runtime files for the parking management application.
+运行文件：机场 XML、数据库配置示例、JDBC 驱动与自动生成的检查点。
 
 Keep database.properties.example as an example. Fill database.properties locally
-only when running the standalone JDBC demo or integrating B's repository.
-本地数据库密码不打包；配置数据库不会自动启用正式 JDBC 业务。
+when running with --mysql or --mysql-config=PATH.
+本地填写 database.properties 后用 --mysql 启用正式 JDBC 业务；密码不打包。
 
-The package script includes the original driver in files/lib inside files.zip.
+The JDBC driver has one source: files/lib/mysql-connector-j-9.7.0.jar.
+Keep the top-level files/ directory when extracting files.zip beside project.jar.
 It excludes runtime checkpoints and local database.properties from that archive.
-正式机场 XML 初始化资料由 B 模块补齐后加入本目录。
+mia.xml and regional.xml provide two airport examples. Offline demonstrations
+also read XML tariffs. MySQL imports the selected XML once into an empty site;
+later starts read the database without requiring that initial XML again.
+Default checkpoints go to files/runtime/ beside the JAR, or below the project
+root in source/IDE runs. Explicit --data-dir paths are relative to the caller.
 
 Airport XML (UTF-8)
 -------------------
@@ -27,3 +32,14 @@ transport membership ID, validity dates, and a positive monthlyAmount. The
 from timestamp is inclusive and until is exclusive. The monthly pass amount
 is charged once per UTC calendar month when first used.
 See docs/parking-rate-rules.txt for pricing and settlement examples.
+
+Membership management / 会员管理
+--------------------------------
+Offline edits are run-only. MySQL edits update MEMBERSHIP without changing the
+category stored on admitted visits. IDs cannot be renamed or physically deleted.
+Existing databases: USE the correct schema and SOURCE
+files/migrations/001-membership-enabled.sql; no database reset is required.
+The new db.sql already includes enabled. Optional test credentials belong in
+files/database-test.properties and are excluded from files.zip.
+Professional transport monthly charges are created only with successful entry;
+preview and eligibility queries never charge. A member is charged once per UTC month.

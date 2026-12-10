@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 # Resolve project source/output directories. 中文：确定项目源码和输出目录。
 $projectRoot = $PSScriptRoot
 $sourceRoot = Join-Path $projectRoot 'src'
-$outputRoot = Join-Path $projectRoot 'out'
+$outputRoot = Join-Path $projectRoot 'out\classes'
 # 中文：收集源码；没有找到 Java 文件时立即停止构建。
 $sourceFiles = @(Get-ChildItem -Path $sourceRoot -Recurse -Filter '*.java' | ForEach-Object FullName)
 
@@ -29,4 +29,4 @@ if ($LASTEXITCODE -ne 0) {
     throw "javac failed with exit code $LASTEXITCODE."
 }
 
-Write-Host "Compiled $($sourceFiles.Count) Java source files into out\."
+Write-Host "Compiled $($sourceFiles.Count) Java source files into out\classes\."

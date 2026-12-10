@@ -49,8 +49,7 @@ public final class TariffChecks {
         require(!tariff.permitsEntry(transport.entry(), Instant.parse("2027-01-01T00:00:00Z")));
         check(tariff.settle(transport, List.of(), "AUTO", transport.leftSpaceAt()).total(), "0");
         require(tariff.settlementMethod(transport, "AUTO").equals("MONTHLY_PASS"));
-        require(tariff.monthlyCharges().size() == 1
-                && tariff.monthlyCharges().getFirst().amount().compareTo(new BigDecimal("300.00")) == 0);
+        check(tariff.quote(transport, List.of(), transport.leftSpaceAt()).total(), "0");
         transport = visit(UserCategory.PROFESSIONAL_TRANSPORT, Duration.ofHours(24).plusNanos(1));
         check(tariff.settle(transport, List.of(), "AUTO", transport.leftSpaceAt()).total(), "180");
         require(tariff.settlementMethod(transport, "AUTO").equals("AUTO_DEBIT"));

@@ -5,5 +5,7 @@ target/
 *.class
 *.iml.bak
 /files/database.properties
+/files/database-test.properties
 /files/runtime/
+/files/runtime-*/
 /dist/

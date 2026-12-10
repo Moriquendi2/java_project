@@ -19,6 +19,22 @@ import mia.parking.core.domain.RecoveryStatus;
  * 中文：定义控制中心和模拟设备调用的停车业务操作。
  */
 public interface ParkingControlService {
+    /** Reports the history source. 中文：说明历史数据是否来自持久化仓库。 */
+    default boolean isPersistent() { return false; }
+    /** Returns a side-effect-free price. 中文：读取无副作用的费用预览。 */
+    default mia.parking.core.domain.BillingQuote getBillingQuote(String sessionId) { throw new UnsupportedOperationException(); }
+    /** Lists settlement attempts in a half-open interval. 中文：查询左闭右开时间段的结算记录。 */
+    default List<mia.parking.core.domain.SettlementRecord> getSettlements(Instant from, Instant to) { return List.of(); }
+    /** Lists editable memberships. 中文：查询可管理的会员。 */
+    default List<mia.parking.core.domain.Membership> getMemberships() { return List.of(); }
+    /** Creates a new ID. 中文：新增会员，不覆盖已有编号。 */
+    default void createMembership(mia.parking.core.domain.Membership member) { throw new UnsupportedOperationException(); }
+    /** Updates an existing ID. 中文：修改已有会员，编号不变。 */
+    default void updateMembership(mia.parking.core.domain.Membership member) { throw new UnsupportedOperationException(); }
+    /** Lists monthly pass charges. 中文：查询月包扣费记录，空编号查询全部。 */
+    default List<mia.parking.core.domain.MembershipCharge> getMembershipCharges(String id) { return List.of(); }
+    /** Returns the configured transport monthly fee. 中文：读取机场配置的专业运输月费。 */
+    default java.math.BigDecimal getTransportMonthlyFee() { return java.math.BigDecimal.ZERO; }
     /** Returns immutable airport reference data. 中文：返回不可变机场基础资料。 */
     mia.parking.core.domain.AirportLayout getAirportLayout();
 

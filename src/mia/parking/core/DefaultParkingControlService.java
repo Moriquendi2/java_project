@@ -57,6 +57,37 @@ public class DefaultParkingControlService implements ParkingControlService {
     /** Returns all unfinished visits, including restored/manual visits. 中文：返回全部未结束会话。 */
     @Override public synchronized List<ParkingSession> getActiveSessions() { return cache.sessions(); }
 
+    /** Exposes the data source without leaking JDBC into Swing. 中文：向界面提供数据源标识，不暴露 JDBC。 */
+    @Override public boolean isPersistent() { return repository.isPersistent(); }
+    /** Prices an admitted visit without changing its state. 中文：只读计算已入场会话费用。 */
+    @Override public synchronized BillingQuote getBillingQuote(String id) {
+        ParkingSession session = cache.session(id);
+        if (session == null) throw new IllegalArgumentException("Select an active visit.");
+        return billing.quote(session, cache.incidents().stream().filter(i -> belongsTo(i, session)).toList(), clock.now());
+    }
+    /** Reads payment history. 中文：读取支付历史。 */
+    @Override public List<SettlementRecord> getSettlements(Instant from, Instant to) {
+        if (from == null || to == null || !to.isAfter(from) || Duration.between(from, to).compareTo(Duration.ofDays(366)) > 0)
+            throw new IllegalArgumentException("Select a positive date range of at most 366 days.");
+        return repository.loadSettlements(from, to);
+    }
+    /** Lists membership data. 中文：读取会员资料。 */
+    @Override public List<Membership> getMemberships() { return repository.loadMemberships(); }
+    /** Creates a membership. 中文：新增会员。 */
+    @Override public void createMembership(Membership member) { validateMembership(member); repository.createMembership(member); }
+    /** Updates future entry rights; existing sessions retain their entry data. 中文：修改后续入场资格，已有会话保留原资料。 */
+    @Override public void updateMembership(Membership member) { validateMembership(member); repository.updateMembership(member); }
+    /** Requires a configured rate before issuing a transport pass. 中文：发放运输月包前须已有机场月费配置。 */
+    private void validateMembership(Membership member) {
+        Objects.requireNonNull(member);
+        if (member.category() == UserCategory.PROFESSIONAL_TRANSPORT && repository.transportMonthlyFee().signum() <= 0)
+            throw new IllegalArgumentException("No transport monthly rate is configured for this airport.");
+    }
+    /** Reads monthly charges. 中文：读取月包扣费。 */
+    @Override public List<MembershipCharge> getMembershipCharges(String id) { return repository.loadMembershipCharges(id); }
+    /** Reads the airport's monthly transport rate. 中文：读取机场运输月费。 */
+    @Override public java.math.BigDecimal getTransportMonthlyFee() { return repository.transportMonthlyFee(); }
+
     /** Validates entrance data and reserves a qualified space before opening the barrier.
      * 中文：校验入口资料，预留合适车位后再开启闸机。
      */
@@ -86,7 +117,7 @@ public class DefaultParkingControlService implements ParkingControlService {
                 raw.expectedDuration(), raw.accessibleSpaceRequired(), raw.chargingSpaceRequired(), text(raw.preferredZoneId()));
         Instant enteredAt = clock.now();
         if (!billing.permitsEntry(request, enteredAt)) {
-            return rejected("An active professional transport pass is required.");
+            return rejected("An active membership matching the selected user category is required.");
         }
         Optional<ParkingSpace> candidate = allocator.choose(layout, cache.spaces(), zoneSnapshots(), request, flight, clock.now());
         if (candidate.isEmpty()) return rejected("No qualified space is available; try another area or wait.");

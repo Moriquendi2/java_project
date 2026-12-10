@@ -34,6 +34,9 @@ import mia.parking.core.domain.ParkingStateSnapshot;
 import mia.parking.core.domain.ParkingStatistics;
 import mia.parking.core.domain.SettlementResult;
 import mia.parking.core.domain.UserCategory;
+import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.MembershipCharge;
+import mia.parking.core.domain.SettlementRecord;
 import mia.parking.core.port.ParkingRepository;
 
 /** Persists parking operations in MySQL and reconstructs live state from committed records. */
@@ -74,35 +77,67 @@ public final class JdbcParkingRepository implements ParkingRepository {
                         "SELECT monthly_fee FROM TRANSPORT_MONTHLY_RATE WHERE rate_id = 1",
                         row -> row.getBigDecimal(1)).stream().findFirst()
                         .orElseThrow(() -> new IllegalStateException("Transport monthly rate is missing.")));
-        return new TariffSettlementPolicy(site.rates(), monthlyFee, this::activateMembership);
+        return new TariffSettlementPolicy(site.rates(), monthlyFee, this::activeMembership);
     }
 
-    private boolean activateMembership(EntryRequest entry, Instant at) {
-        if (entry.subscriptionId() == null || entry.userCategory() == UserCategory.OCCASIONAL) return false;
-        return inTransaction(() -> query(connection -> {
-            List<String> eligible = select(connection, """
-                    SELECT membership_id FROM MEMBERSHIP
-                    WHERE membership_id = ? AND customer_category = ? AND valid_from <= ?
-                      AND (valid_until IS NULL OR valid_until > ?) FOR UPDATE
-                    """, row -> row.getString(1), entry.subscriptionId(),
-                    entry.userCategory().name(), at, at);
-            if (eligible.isEmpty()) return false;
-            if (entry.userCategory() != UserCategory.PROFESSIONAL_TRANSPORT) return true;
-            BigDecimal monthlyFee = select(connection,
-                    "SELECT monthly_fee FROM TRANSPORT_MONTHLY_RATE WHERE rate_id = 1",
-                    row -> row.getBigDecimal(1)).stream().findFirst().orElse(null);
-            if (monthlyFee == null) return false;
-            LocalDate period = at.atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
-            update(connection, """
-                    INSERT INTO MEMBERSHIP_CHARGE (membership_id, period_start, amount, status, recorded_at)
-                    VALUES (?, ?, ?, 'PAID', ?) AS incoming
-                    ON DUPLICATE KEY UPDATE membership_id = incoming.membership_id
-                    """, entry.subscriptionId(), period, monthlyFee, at);
-            return !select(connection, """
-                    SELECT membership_id FROM MEMBERSHIP_CHARGE
-                    WHERE membership_id = ? AND period_start = ? AND status = 'PAID'
-                    """, row -> row.getString(1), entry.subscriptionId(), period).isEmpty();
+    /** Identifies durable history. 中文：标识持久化历史来源。 */
+    @Override public boolean isPersistent() { return true; }
+
+    /** Queries membership reference data. 中文：读取可管理的会员资料。 */
+    @Override public List<Membership> loadMemberships() {
+        return query(connection -> select(connection, "SELECT * FROM MEMBERSHIP ORDER BY membership_id",
+                row -> new Membership(row.getString("membership_id"), UserCategory.valueOf(row.getString("customer_category")),
+                        instant(row, "valid_from"), instant(row, "valid_until"), row.getBoolean("enabled"))));
+    }
+
+    /** Creates a new membership without overwriting history. 中文：新增会员，不覆盖已有历史。 */
+    @Override public void createMembership(Membership member) {
+        inTransaction(() -> query(connection -> {
+            if (!select(connection, "SELECT membership_id FROM MEMBERSHIP WHERE membership_id = ? FOR UPDATE",
+                    row -> row.getString(1), member.id()).isEmpty()) throw new IllegalArgumentException("Membership ID already exists.");
+            update(connection, "INSERT INTO MEMBERSHIP (membership_id, customer_category, valid_from, valid_until, enabled) VALUES (?, ?, ?, ?, ?)",
+                    member.id(), member.category().name(), member.validFrom(), member.validUntil(), member.enabled());
+            return null;
         }));
+    }
+
+    /** Changes reference data only; historical sessions keep their category. 中文：只修改基础资料，历史会话类别不变。 */
+    @Override public void updateMembership(Membership member) {
+        inTransaction(() -> query(connection -> {
+            if (select(connection, "SELECT membership_id FROM MEMBERSHIP WHERE membership_id = ? FOR UPDATE",
+                    row -> row.getString(1), member.id()).isEmpty()) throw new IllegalArgumentException("Membership not found.");
+            update(connection, "UPDATE MEMBERSHIP SET customer_category = ?, valid_from = ?, valid_until = ?, enabled = ? WHERE membership_id = ?",
+                    member.category().name(), member.validFrom(), member.validUntil(), member.enabled(), member.id());
+            return null;
+        }));
+    }
+
+    /** Reads the airport's transport monthly amount. 中文：读取机场运输月费。 */
+    @Override public BigDecimal transportMonthlyFee() {
+        return query(connection -> select(connection, "SELECT monthly_fee FROM TRANSPORT_MONTHLY_RATE WHERE rate_id = 1",
+                row -> row.getBigDecimal(1)).stream().findFirst().orElse(BigDecimal.ZERO));
+    }
+
+    /** Reads pass payments without activating a pass. 中文：只读月费记录，不触发扣费。 */
+    @Override public List<MembershipCharge> loadMembershipCharges(String id) {
+        return query(connection -> select(connection, """
+                SELECT * FROM MEMBERSHIP_CHARGE WHERE (? IS NULL OR membership_id = ?)
+                ORDER BY recorded_at DESC, membership_id
+                """, row -> new MembershipCharge(row.getString("membership_id"), row.getObject("period_start", LocalDate.class),
+                row.getBigDecimal("amount"), row.getString("status"), instant(row, "recorded_at")), id, id));
+    }
+
+    /** Joins immutable payment attempts to original visit metadata. 中文：关联入场时资料查询结算历史。 */
+    @Override public List<SettlementRecord> loadSettlements(Instant from, Instant to) {
+        return query(connection -> select(connection, """
+                SELECT s.*, v.license_plate, p.customer_category FROM SETTLEMENT s
+                JOIN PARKING_SESSION p USING (session_id) JOIN VEHICLE v USING (vehicle_id)
+                WHERE s.recorded_at >= ? AND s.recorded_at < ? ORDER BY s.recorded_at DESC, s.settlement_id DESC
+                """, row -> new SettlementRecord(row.getLong("settlement_id"), row.getString("license_plate"),
+                UserCategory.valueOf(row.getString("customer_category")), row.getString("settlement_method"),
+                new SettlementResult(row.getString("session_id"), row.getBigDecimal("parking_fee"), row.getBigDecimal("fine_amount"),
+                        row.getBigDecimal("parking_fee").add(row.getBigDecimal("fine_amount")),
+                        "SUCCEEDED".equals(row.getString("status")), row.getBoolean("gate_allowed")), instant(row, "recorded_at")), from, to));
     }
 
     private AirportXml.Site loadSite() {
@@ -334,13 +369,21 @@ public final class JdbcParkingRepository implements ParkingRepository {
             membership = select(connection, """
                     SELECT membership_id FROM MEMBERSHIP
                     WHERE membership_id = ? AND customer_category = ? AND valid_from <= ?
-                      AND (valid_until IS NULL OR valid_until > ?)
+                      AND (valid_until IS NULL OR valid_until > ?) AND enabled = TRUE FOR UPDATE
                     """, row -> row.getString(1), entry.subscriptionId(),
                     entry.userCategory().name(), enteredAt, enteredAt).stream().findFirst()
                     .orElseThrow(() -> new IllegalArgumentException(
                             "An active matching membership is required for " + entry.userCategory()));
             if (entry.userCategory() == UserCategory.PROFESSIONAL_TRANSPORT) {
                 LocalDate period = enteredAt.atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
+                BigDecimal monthlyFee = select(connection, "SELECT monthly_fee FROM TRANSPORT_MONTHLY_RATE WHERE rate_id = 1",
+                        row -> row.getBigDecimal(1)).stream().findFirst()
+                        .orElseThrow(() -> new IllegalStateException("Transport monthly rate is missing."));
+                update(connection, """
+                        INSERT INTO MEMBERSHIP_CHARGE (membership_id, period_start, amount, status, recorded_at)
+                        VALUES (?, ?, ?, 'PAID', ?) AS incoming
+                        ON DUPLICATE KEY UPDATE membership_id = incoming.membership_id
+                        """, membership, period, monthlyFee, enteredAt);
                 if (select(connection, """
                         SELECT membership_id FROM MEMBERSHIP_CHARGE
                         WHERE membership_id = ? AND period_start = ? AND status = 'PAID'

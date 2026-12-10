@@ -292,7 +292,10 @@ final class AirportMapPanel extends JPanel {
         List<List<Point>> roads=layout.roads().isEmpty()?automaticRoads():layout.roads();
         for(List<Point> points:roads)drawRoad(g,points);
         for(Zone zone:layout.zones()){
-            Rectangle2D bounds=worldShape(nodes.get("zone:"+zone.id())).getBounds2D();double x=bounds.getCenterX(),y=bounds.getMaxY()+(bounds.getHeight()<100?24:-15);
+            MapNode node=nodes.get("zone:"+zone.id());Rectangle2D bounds=worldShape(node).getBounds2D();
+            double x=bounds.getCenterX(),labelY=node.label().y()*650;
+            double contentBottom=labelY+36; // Capacity bar ends at labelY + 36.
+            double y=Math.max(bounds.getMaxY()-15,contentBottom+8+20);
             g.setColor(UiTheme.BLUE);g.fillRoundRect((int)x-18,(int)y-20,36,40,6,6);centered(g,"P",x,y+9,28,Color.WHITE,true);
             hits.add(new Hit(new Rectangle2D.Double(x-22,y-24,44,48),"zone",zone.id(),zone.name()));
             var first=layout.spaces().stream().filter(space->space.zoneId().equals(zone.id())).findFirst();

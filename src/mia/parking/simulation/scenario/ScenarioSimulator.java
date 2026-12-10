@@ -385,10 +385,9 @@ public final class ScenarioSimulator implements AutoCloseable {
         if (!layout.reachable(exitGateId, trip.actualSpaceId, false)) return rejectedSettlement(sessionId);
         trip.exitGateId = exitGateId;
         ExitRequest request = devices.captureExit(new ExitRequest(trip.entry.plate(), exitGateId, paymentMethod));
-        boolean automaticDebit = trip.entry.userCategory() != mia.parking.core.domain.UserCategory.OCCASIONAL
-                && java.util.Set.of("AUTO", "CARD", "MOBILE", "SUBSCRIPTION")
-                .contains(paymentMethod == null ? "" : paymentMethod);
-        if (request == null || !automaticDebit && !devices.capturePayment(exitGateId, paymentMethod)) {
+        // Core owns payment capture; collecting here as well would charge twice.
+        // 中文：支付采集统一由核心执行，模拟器不重复采集。
+        if (request == null) {
             return rejectedSettlement(sessionId);
         }
         SettlementResult result = service.handleExit(request);

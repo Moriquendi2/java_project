@@ -16,6 +16,24 @@ import mia.parking.core.domain.SettlementResult;
  * 中文：定义停车业务的数据读取、保存和状态恢复接口。
  */
 public interface ParkingRepository {
+    /** Reports durable storage. 中文：标识是否为持久化仓库。 */
+    default boolean isPersistent() { return false; }
+    /** Lists membership reference data. 中文：读取会员资料。 */
+    default List<mia.parking.core.domain.Membership> loadMemberships() { return List.of(); }
+    /** Creates without replacing an existing ID. 中文：新增会员，不覆盖已有编号。 */
+    default void createMembership(mia.parking.core.domain.Membership member) { throw new UnsupportedOperationException("Membership management unavailable."); }
+    /** Updates an existing membership. 中文：修改已有会员。 */
+    default void updateMembership(mia.parking.core.domain.Membership member) { throw new UnsupportedOperationException("Membership management unavailable."); }
+    /** Reads monthly pass charges. 中文：读取月包记录。 */
+    default List<mia.parking.core.domain.MembershipCharge> loadMembershipCharges(String id) { return List.of(); }
+    /** Reads the configured monthly amount. 中文：读取配置月费。 */
+    default java.math.BigDecimal transportMonthlyFee() { return java.math.BigDecimal.ZERO; }
+    /** Validates current membership without creating a monthly charge. 中文：纯查询会员资格，不生成月费。 */
+    default boolean activeMembership(mia.parking.core.domain.EntryRequest entry, Instant at) {
+        return loadMemberships().stream().anyMatch(m -> m.id().equals(entry.subscriptionId()) && m.category() == entry.userCategory() && m.activeAt(at));
+    }
+    /** Reads immutable payment attempts. 中文：读取结算尝试历史。 */
+    default List<mia.parking.core.domain.SettlementRecord> loadSettlements(Instant from, Instant to) { return List.of(); }
     /** Loads airport reference data after initialization. 中文：读取初始化后保存的机场基础资料。 */
     mia.parking.core.domain.AirportLayout loadAirportLayout();
 

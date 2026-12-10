@@ -7,7 +7,7 @@ A 部分添加与运行说明
 一、取得更新
 已经通过 Git 克隆本仓库的组员，在保存自己的改动后更新 main 分支。
 通过 Download ZIP 取得项目的组员，可以下载最新 main 分支的完整源码。
-手工合并时，以 docs/A_changes.txt 为清单，把 src、tests、docs、files 的内容
+手工合并时，以 docs/archive/modules/A_changes.txt 为清单，把 src、tests、docs、files 的内容
 合并到原项目同名目录，同时更新清单中的根目录脚本和同名共享接口。
 新增类应位于 src/mia/parking/core 等 package 路径下。
 
@@ -39,5 +39,5 @@ Working directory：当前项目根目录。
 DefaultParkingControlService 是正式 A 核心，旧 DemoParkingControlService 保留兼容。
 A 已接入 C 的模拟设备和原生 Swing 控制台。
 B 的正式计费、罚款、会员核验、XML 和 JDBC 业务仍按小组分工继续接入。
-共享契约和实际占位区间说明见 docs/A_实现与交接说明.txt。
-验收记录见 docs/A_验收结果.txt。
+共享契约和实际占位区间说明见 docs/archive/modules/A_实现与交接说明.txt。
+验收记录见 docs/archive/modules/A_验收结果.txt。

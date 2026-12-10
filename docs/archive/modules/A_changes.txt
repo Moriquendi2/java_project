@@ -1,0 +1,55 @@
+Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+A 部分相对于原始 java_project-main.zip 的逐文件变更清单。
+原压缩包、Word 和截图未被修改。
+
+文件数量：49
+
+MODIFIED  .gitignore
+MODIFIED  build.ps1
+MODIFIED  check.ps1
+ADDED     docs/archive/modules/A_实现与交接说明.txt
+ADDED     docs/archive/modules/A_验收结果.txt
+MODIFIED  docs/AGENTS.md
+ADDED     docs/archive/modules/C_module_original_guide.txt
+MODIFIED  files/README.txt
+ADDED     package.ps1
+ADDED     readme
+MODIFIED  README.txt
+MODIFIED  src/mia/parking/app/ParkingApplication.java
+ADDED     src/mia/parking/app/ParkingRuntime.java
+ADDED     src/mia/parking/core/DefaultParkingControlService.java
+MODIFIED  src/mia/parking/core/DemoParkingControlService.java
+ADDED     src/mia/parking/core/DemoSettlementPolicy.java
+MODIFIED  src/mia/parking/core/domain/AirportLayout.java
+MODIFIED  src/mia/parking/core/domain/EntryRequest.java
+ADDED     src/mia/parking/core/domain/FlightInfo.java
+MODIFIED  src/mia/parking/core/domain/Incident.java
+MODIFIED  src/mia/parking/core/domain/ParkingSession.java
+MODIFIED  src/mia/parking/core/domain/ParkingSpace.java
+MODIFIED  src/mia/parking/core/domain/ParkingStateSnapshot.java
+ADDED     src/mia/parking/core/domain/ParkingStay.java
+ADDED     src/mia/parking/core/domain/RecoveryStatus.java
+ADDED     src/mia/parking/core/domain/SpaceSensorState.java
+MODIFIED  src/mia/parking/core/package-info.java
+MODIFIED  src/mia/parking/core/ParkingControlService.java
+ADDED     src/mia/parking/core/ParkingStateCache.java
+MODIFIED  src/mia/parking/core/port/DeviceGateway.java
+MODIFIED  src/mia/parking/core/port/DeviceSnapshot.java
+MODIFIED  src/mia/parking/core/port/DeviceSpaceStatus.java
+MODIFIED  src/mia/parking/core/port/ParkingRepository.java
+ADDED     src/mia/parking/core/port/SettlementPolicy.java
+MODIFIED  src/mia/parking/core/port/SnapshotStore.java
+ADDED     src/mia/parking/core/SpaceAllocator.java
+MODIFIED  src/mia/parking/infrastructure/persistence/InMemoryParkingRepository.java
+MODIFIED  src/mia/parking/infrastructure/persistence/RuntimeStatistics.java
+ADDED     src/mia/parking/infrastructure/recovery/CacheBackupTask.java
+ADDED     src/mia/parking/infrastructure/recovery/FileSnapshotStore.java
+MODIFIED  src/mia/parking/infrastructure/time/SimulationClock.java
+MODIFIED  src/mia/parking/simulation/device/SimulatedDeviceGateway.java
+MODIFIED  src/mia/parking/simulation/scenario/DemoAirports.java
+MODIFIED  src/mia/parking/simulation/scenario/ScenarioSimulator.java
+MODIFIED  src/mia/parking/ui/ControlCenterView.java
+ADDED     src/mia/parking/ui/RecoveryPanel.java
+ADDED     tests/mia/parking/CoreChecks.java
+ADDED     tests/mia/parking/CrashRecoveryChecks.java
+MODIFIED  tests/mia/parking/ui/ViewChecks.java

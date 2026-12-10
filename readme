@@ -1,21 +1,54 @@
 Team 7: Hao Yang, Zexuan Li, Haolin Chen.
-MIA 机场停车管理系统 —— A 部分完成版，与现有 C 模块集成
+MIA Parking Management / 机场停车管理系统
+
+English quick start (plain Java 21, Swing, Connector/J 9.7.0)
+-----------------------------------------------------------
+Source checkout: run .\run.ps1; it compiles into out/classes/ and opens Swing.
+IntelliJ IDEA: select JDK 21+, open ParkingApplication or run its main method.
+The shared configuration is .run/ParkingApplication.run.xml. No MySQL is needed
+for the default demonstration. Both offline airports require their XML tariffs.
+
+Build delivery files with .\package.ps1. Extract dist/files.zip beside
+dist/project.jar; ensure files/mia.xml and files/lib/ are directly below dist/,
+not files/files/. Then run java -jar project.jar from the delivery directory.
+Use --demo-airport=regional for the second offline airport.
+Default files are located beside the JAR (or under the source project root).
+Explicit relative --site, --mysql-config and --data-dir paths use the caller's
+working directory. --site selects the first-deployment XML in MySQL mode only.
+
+For MySQL 8 deployment, create an empty site using db.sql in a MySQL client:
+  SET @mia_seed_demo = 0;
+  SOURCE db.sql;
+Copy files/database.properties.example to files/database.properties and enter
+your local JDBC URL, username and password. Run java -jar project.jar --mysql.
+The default database is mia_parking; no real credentials are distributed.
+The first start imports files/mia.xml; later starts read the existing database.
+Deploy another airport to a separate empty database and separate --data-dir;
+set --site=files/regional.xml. Rebuilding an old database erases its records.
+
+The six required submission items are readme, sources.zip, project.jar,
+files.zip, db.sql and project-report.pdf. The team must supply the real report
+at docs/reports/project-report.pdf; packaging warns when it is absent.
+Paths below docs/ refer to the source checkout. The runtime XML format is
+documented in files/README.txt, which is included in the resource archive.
+The following Chinese instructions describe operations and recovery in detail.
 
 1. 交付范围
-本版本完成 divide.docx 中 A 的停车核心与恢复，并接入原有 Swing 控制台、
+本版本集成停车核心与恢复，并接入 Swing 控制台、
 设备模拟和统一时钟。默认启动正式 DefaultParkingControlService。
 MySQL 模式已接入 JDBC 运营持久化、XML 首次导入和历史统计。
 停车结算读取 XML 费率，应用用户折扣、罚款及专业运输月包规则。支付与扣款通过设备模拟。
 英文计算规则见 docs/parking-rate-rules.txt。
-完整 A 说明及共享接口约定见 docs/A_实现与交接说明.txt。
+完整 A 说明及共享接口约定见 docs/archive/modules/A_实现与交接说明.txt。
 
 2. 环境与快速运行
 需要 JDK 21 或更高版本，java、javac、jar 命令须在 PATH 中。
-本机使用 OpenJDK 25.0.4.1，全部源码使用 --release 21 编译；未在本机安装 JDK 21
-单独运行。使用 Swing、JDBC 标准 API，无 Spring、Hibernate 等应用框架。
+全部源码使用 --release 21 编译，本机运行环境为 OpenJDK 21.0.12.1。
+使用 Swing、JDBC 标准 API，无 Spring、Hibernate 等应用框架。
 默认 A/C 演示无需 MySQL。
 
-解压完整项目，在项目目录执行：
+交付包：将 files.zip 解压到 project.jar 所在目录，确保 files/mia.xml
+和 files/lib/ 直接位于该目录下，不能出现 files/files/。在交付目录执行：
   java -jar project.jar
 第二机场：
   java -jar project.jar --demo-airport=regional
@@ -25,20 +58,23 @@ MySQL 模式已接入 JDBC 运营持久化、XML 首次导入和历史统计。
 files/runtime。项目解压到新的目录后再运行，不要直接从 ZIP 内运行。
 
 从源码编译运行：
-  .\build.ps1
   .\run.ps1
   .\run.ps1 --demo-airport=regional
 IntelliJ IDEA：打开项目文件夹，SDK 选择 21 或以上，入口为
-mia.parking.app.ParkingApplication。IDE 下可用 --data-dir 明确指定检查点目录。
+mia.parking.app.ParkingApplication。可选择共享 ParkingApplication 配置，或点击
+main 方法运行；无需将 files/ 复制到 out/。IDE 下可用 --data-dir 指定检查点目录。
+默认资源从项目根目录查找；脚本编译到 out/classes/，IDEA 输出层级可保持默认。
 
 3. 验收和重新打包
   .\check.ps1
-检查依次执行 A 核心验收、真正的 JVM 强制终止/第二 JVM 恢复，以及原有 C 场景
+检查依次执行资源路径、JDBC 类路径、计费、A 核心验收、真正的 JVM 强制终止/第二 JVM 恢复，以及 C 场景
 和 Swing 离屏检查。测试只强制结束自己创建的测试子进程，不操作其他 Java 程序。
 测试日志、检查点和页面预览位于 out/checks，打包时不会带入。
   .\package.ps1
 在 dist 中生成 project.jar、sources.zip、files.zip、db.sql、readme。
-这是 A/C 联调材料；最终 project-report.pdf、视频链接和 B 完成后的内容由小组整合。
+小组最终报告放在 docs/reports/project-report.pdf；存在时自动复制到 dist/。
+缺少时会明确提示第六项尚未齐备，不生成占位 PDF。视频链接和个人信息由小组如实填写。
+根目录不再保留旧 project.jar；运行打包版本应使用 dist 中的 JAR 及解压资源。
 
 4. 正常演示与 A 功能
 车辆出入场：选择汽车/摩托车/商用车、用户类别、航站楼、闸口、预计停留和设施。
@@ -71,11 +107,11 @@ MIA 使用 files/runtime/MIA-01.snapshot，第二机场使用 REG-02.snapshot。
 确认正确的入位或离位事件。停用车位上的车辆离开不会自动重新启用车位。
 
 要开始完全独立的新演示，使用新的 --data-dir。要重置原目录，在停止应用后先备份
-对应 .snapshot，再将该文件移出运行目录。更换机场 XML/数据库的正式部署流程属 B。
+对应 .snapshot，再将该文件移出运行目录。更换机场 XML/数据库按第 6 节重新部署。
 布局编辑仍要求暂停且没有活动车辆；编辑后的布局随检查点保留，下一次启动会恢复。
 
 6. MySQL 与机场 XML
-使用 MySQL 8.4 和项目自带的 Connector/J。从空数据库部署时，在 MySQL 客户端
+使用 MySQL 8 和项目自带的 Connector/J 9.7.0。从空数据库部署时，在 MySQL 客户端
 的同一会话设置 SET @mia_seed_demo = 0;，然后 SOURCE db.sql。
 复制 files/database.properties.example 为 files/database.properties 并填写本机凭据。
 从项目目录运行：
@@ -94,17 +130,61 @@ XML 结构见 files/README.txt。默认 A/C 内存演示仍可用：
   .\run.ps1
   .\run.ps1 --demo-airport=regional
 
+收费结算与用户管理（已接入）
+收费结算：查看活动车辆的实际停车费用。停车中是当前估算，离位后不再增加停车时长；
+预览不会扣费、生成月费或开闸。请在车辆出入场页推进到出口，再选车辆、出口与支付方式
+点击“结算并出场”。失败时会话保留，可检查设备后重试；成功时核心和模拟器同步结束。
+结算记录可按时间、车牌和结果查询；离线只保留本次运行记录，MySQL 查询持久化历史。
+用户与订阅：可新增、编辑类别/有效期、停用和重新启用会员，编号创建后不可修改。
+时间格式 yyyy-MM-dd HH:mm，使用本机时区；结束时间可空，填写时必须晚于开始时间。
+临时用户无需会员。专业运输月费沿用机场配置，只在成功入场时按 UTC 月份扣取一次。
+离线修改仅本次运行有效，重启从 XML 恢复；MySQL 保存到 MEMBERSHIP 表。
+会员变更只影响新入场，已入场及快照恢复的会话保留原类别权益，不因停用而无法结算。
+
+Upgrading an existing database (no reset)
+Existing deployments must add the membership enabled column once. In a MySQL
+client, USE your actual parking schema, then run:
+  SOURCE files/migrations/001-membership-enabled.sql;
+The upgrade is additive and repeatable. New schemas from db.sql already have it.
+会员启停需要该增量升级；不要为此重建或清空已有数据库。
+
+Optional isolated MySQL acceptance
+Prepare a separate database whose name ends in _test. Use a copy of db.sql with
+CREATE DATABASE and USE changed to that test schema; set @mia_seed_demo = 0 in
+the same MySQL client session before sourcing it. For an older test schema, run
+the additive upgrade too. Do not use a database with active visits.
+Copy files/database-test.properties.example to files/database-test.properties,
+fill your local test credentials, then run:
+  .\check-jdbc.ps1 -ConfigPath files/database-test.properties
+This explicitly writes identifiable test memberships and visits, imports XML if
+needed, and retains records for inspection. It never resets or deletes a schema.
+未提供独立测试库时不执行此项；check.ps1 只执行无需数据库的检查。
+
 7. 目录
 src/：纯 Java 源码，按 package 保留结构。
 tests/：无第三方测试框架的 A/C 验收与跨进程崩溃验收。
-lib/：原 MySQL JDBC 驱动。
-files/：运行配置、示例及运行时自动创建的检查点目录。
-docs/：原始要求、原 C 模块说明，以及新增 A 实现说明和逐文件变更清单。
-project.jar：可执行 A/C 原型；sources.zip：只有 Java 源码；files.zip：运行文件。
-build.ps1、run.ps1、check.ps1、package.ps1：编译、启动、验收和打包。
-out/、dist/：本地生成内容，不作为源码。
+files/：两套机场 XML、数据库配置示例和运行时自动创建的检查点目录。
+files/lib/：唯一的 JDBC 驱动来源及其说明。
+docs/：当前需求、开发约定、计费说明和 assets/ 配图。
+docs/archive/course/：课堂要求与需求 PDF；submissions/：历次课堂提交。
+docs/archive/modules/：历史模块交接与界面参考；legacy/：内容不同的旧版本。
+这些历史说明不代表当前功能状态，运行和打包以本 readme 为准。
+docs/reports/：小组提供最终报告时使用；本次未生成报告模板或占位 PDF。
+.run/：可共享的 IDEA 启动配置；java_project.iml：源码、测试及驱动配置。
+dist/：project.jar、sources.zip、files.zip、db.sql、readme 和实际提供的报告。
+sources.zip 只含 Java 源码；files.zip 保留 files/，排除密码及运行快照。
+build.ps1、run.ps1、check.ps1、package.ps1：编译、启动、离线验收和打包。
+check-jdbc.ps1：显式指定独立测试库的 JDBC 验收；files/migrations/：增量数据库升级。
+out/classes/：脚本编译输出；out/checks/：验收输出；out/package-*：临时打包。
+out/、dist/：本地生成内容，不作为源码；.idea/：本机 IDE 状态，不进入交付归档。
 
 8. 验证边界
-自动验收覆盖核心行为、两套机场的真实双 JVM 恢复、继续出场，以及中英文 Swing
-离屏渲染。当前电脑窗口工具未返回可操作的停车窗口，原生鼠标点击验收尚未完成；
-原生进程启动并产生了检查点。离屏渲染不能替代另一台电脑上的最终人工操作验收。
+本次验收通过资源定位、JDBC 驱动加载、XML 计费、36 项会员/报价/月费断言、业务页按钮及中英文渲染检查、86 项核心断言、两套机场的真实
+双 JVM 恢复和继续出场，以及 209 项场景断言与中英文 Swing 离屏渲染。
+run.ps1 实际启动及 IDEA 对应输出目录的真实主窗口均已验证；两套机场原生窗口截图已确认。
+交付包解压到含空格的独立目录后，从其他工作目录启动两套机场，窗口显示及快照
+保存通过。源码 ZIP 已逐文件核对，资源 ZIP 不含本机凭据和运行快照。
+本机未配置 files/database.properties，未执行 MySQL 连接或首次导入验收，未修改数据库。
+本次原生检查另确认两个业务页导航和会员保存；结算按钮、失败重试及状态联动已由自动化验证。
+完整停车业务的鼠标流程仍需复核；最终提交
+前仍需队友在另一环境复核。project-report.pdf 尚需小组提供真实材料。

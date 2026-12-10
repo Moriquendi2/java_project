@@ -10,6 +10,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 中文：组合运行时类路径并启动停车控制台入口类。
-$classPath = (Join-Path $projectRoot 'out') + ';' + (Join-Path $projectRoot 'lib\mysql-connector-j-9.7.0.jar')
+$classPath = (Join-Path $projectRoot 'out\classes') + ';' + (Join-Path $projectRoot 'files\lib\mysql-connector-j-9.7.0.jar')
 & java -cp $classPath mia.parking.app.ParkingApplication @args
 exit $LASTEXITCODE

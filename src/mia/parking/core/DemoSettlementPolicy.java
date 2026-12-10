@@ -18,8 +18,13 @@ public final class DemoSettlementPolicy implements SettlementPolicy {
      */
     @Override public SettlementResult settle(ParkingSession session, List<Incident> incidents,
                                                String paymentMethod, Instant now) {
+        var quote = quote(session, incidents, now);
+        return new SettlementResult(session.id(), quote.parkingFee(), quote.fine(), quote.total(), true, true);
+    }
+    /** Read-only legacy price. 中文：只读计算旧演示费用。 */
+    @Override public mia.parking.core.domain.BillingQuote quote(ParkingSession session, List<Incident> incidents, Instant now) {
         long seconds = session.parkingDurationUntil(now).getSeconds();
         BigDecimal fee = BigDecimal.valueOf(Math.max(1, (seconds + 3599) / 3600)).multiply(BigDecimal.TEN);
-        return new SettlementResult(session.id(), fee, BigDecimal.ZERO, fee, true, true);
+        return new mia.parking.core.domain.BillingQuote(session.id(), session.parkingDurationUntil(now), fee, BigDecimal.ZERO, fee, session.leftSpaceAt() == null);
     }
 }

@@ -1,6 +1,6 @@
 # Team 7: Hao Yang, Zexuan Li, Haolin Chen.
-# Run dependency-free C-module integration checks and offscreen Swing renders.
-# 中文：编译并运行无第三方依赖的 C 模块集成检查和 Swing 离屏渲染。
+# Run resource paths, core, tariff, recovery, simulation and offscreen Swing checks.
+# 中文：运行资源路径、核心、计费、恢复、场景与 Swing 离屏检查。
 $ErrorActionPreference = 'Stop'
 $sourceFiles = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Recurse -Filter '*.java' | ForEach-Object FullName)
 $testSources = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'tests') -Recurse -Filter '*.java' | ForEach-Object FullName)
@@ -11,8 +11,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Check compilation failed.' }
 # 中文：图片输出始终位于项目 out/checks，避免依赖调用者的工作目录。
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.infrastructure.config.ApplicationPathsChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Application path checks failed.' }
+    $classPath = $testOutput + ';' + (Join-Path $PSScriptRoot 'files\lib\mysql-connector-j-9.7.0.jar')
+    & java '-Djava.awt.headless=true' -cp $classPath mia.parking.app.StartupChecks --probe
+    if ($LASTEXITCODE -ne 0) { throw 'Startup classpath checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.TariffChecks
     if ($LASTEXITCODE -ne 0) { throw 'B-module tariff checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.MembershipBillingChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Membership and billing integration checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.BusinessViewChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Business page checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CoreChecks
     if ($LASTEXITCODE -ne 0) { throw 'A-module checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CrashRecoveryChecks

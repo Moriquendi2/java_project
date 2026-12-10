@@ -29,8 +29,8 @@ import mia.parking.core.domain.OccupancyPoint;
 import mia.parking.core.domain.ParkingStatistics;
 import mia.parking.core.port.Clock;
 
-/** Service-backed reporting for the configured memory or JDBC repository.
- * 中文：通过业务服务展示实际配置的内存或 JDBC 历史统计。
+/** Service-backed reporting page for the current in-memory run.
+ * 中文：通过业务服务展示本次运行统计；后续可直接替换 JDBC 统计实现。
  */
 final class StatisticsPanel extends JPanel {
     private static final DateTimeFormatter INPUT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
@@ -64,9 +64,7 @@ final class StatisticsPanel extends JPanel {
         title.setAlignmentX(LEFT_ALIGNMENT);
         add(title);
         add(Box.createVerticalStrut(8));
-        JLabel note = new JLabel(service.isPersistent() ? (language == UiLanguage.CHINESE
-                ? "MySQL 历史数据 · 占用按实际停车区间计算，日期使用本机时区。"
-                : "MySQL history · Occupancy uses actual parked intervals; dates use local time.") : text("stats.note"));
+        JLabel note = new JLabel(text("stats.note"));
         note.setForeground(UiTheme.MUTED);
         note.setAlignmentX(LEFT_ALIGNMENT);
         add(note);

@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import mia.parking.core.TariffSettlementPolicy;
+import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.UserCategory;
 
 /** Installs airport XML once, in the same transaction as its relational references. */
 public final class SiteLayoutImporter {
@@ -56,27 +58,19 @@ public final class SiteLayoutImporter {
         return offlineTariff(file, null);
     }
 
-    /** Binds editable run-only membership data to the same XML rates. 中文：把本次运行可编辑会员接入同一 XML 费率。 */
     public static TariffSettlementPolicy offlineTariff(Path file, InMemoryParkingRepository repository) {
         var site = AirportXml.read(read(file));
+        var memberships = java.util.stream.Stream.concat(
+                site.members().stream().map(member -> new Membership(member.id(), member.category(),
+                        member.from(), member.until())),
+                site.passes().stream().map(pass -> new Membership(pass.id(), UserCategory.PROFESSIONAL_TRANSPORT,
+                        pass.from(), pass.until()))).toList();
+        if (repository != null) repository.setMemberships(memberships);
         BigDecimal monthlyFee = site.passes().stream().findFirst()
                 .map(AirportXml.Pass::monthlyAmount).orElse(BigDecimal.ZERO);
-        if (repository != null) {
-            var members = new java.util.ArrayList<mia.parking.core.domain.Membership>();
-            site.members().forEach(m -> members.add(new mia.parking.core.domain.Membership(m.id(), m.category(), m.from(), m.until(), true)));
-            site.passes().forEach(m -> members.add(new mia.parking.core.domain.Membership(m.id(), mia.parking.core.domain.UserCategory.PROFESSIONAL_TRANSPORT, m.from(), m.until(), true)));
-            repository.configureMemberships(members, monthlyFee);
-            return new TariffSettlementPolicy(site.rates(), monthlyFee, repository::activeMembership);
-        }
-        return new TariffSettlementPolicy(site.rates(), monthlyFee, (entry, at) -> {
-            if (entry.userCategory() == mia.parking.core.domain.UserCategory.PROFESSIONAL_TRANSPORT) {
-                return site.passes().stream().anyMatch(pass -> pass.id().equals(entry.subscriptionId())
-                        && !at.isBefore(pass.from()) && at.isBefore(pass.until()));
-            }
-            return site.members().stream().anyMatch(member -> member.id().equals(entry.subscriptionId())
-                    && member.category() == entry.userCategory()
-                    && !at.isBefore(member.from()) && at.isBefore(member.until()));
-        });
+        return new TariffSettlementPolicy(site.rates(), monthlyFee,
+                (entry, at) -> memberships.stream().anyMatch(member -> member.id().equals(entry.subscriptionId())
+                        && member.category() == entry.userCategory() && member.activeAt(at)));
     }
 
     private static void install(Connection connection, AirportXml.Site site) throws SQLException {

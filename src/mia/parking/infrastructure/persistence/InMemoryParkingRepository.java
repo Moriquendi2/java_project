@@ -15,8 +15,9 @@ import mia.parking.core.domain.ParkingSpace;
 import mia.parking.core.domain.ParkingStateSnapshot;
 import mia.parking.core.domain.ParkingStatistics;
 import mia.parking.core.domain.SettlementResult;
+import mia.parking.core.domain.SettlementRecord;
+import mia.parking.core.domain.Membership;
 import mia.parking.core.port.ParkingRepository;
-import mia.parking.core.domain.*;
 
 /** Sample-data repository used for development without a MySQL server.
  * 中文：在内存中提供开发和界面演示所需的停车样例数据。
@@ -26,9 +27,7 @@ public final class InMemoryParkingRepository implements ParkingRepository {
     private final Map<String, ParkingSession> sessions = new LinkedHashMap<>();
     private final List<Incident> incidents = new ArrayList<>();
     private final List<SettlementRecord> settlements = new ArrayList<>();
-    private final Map<String, Membership> memberships = new LinkedHashMap<>();
-    private final Map<String, MembershipCharge> monthlyCharges = new LinkedHashMap<>();
-    private java.math.BigDecimal monthlyFee = java.math.BigDecimal.ZERO;
+    private List<Membership> memberships = List.of();
     private final Map<String, FlightInfo> flights = new LinkedHashMap<>();
     private final mia.parking.core.port.Clock clock;
     private final mia.parking.core.domain.AirportLayout layout;
@@ -58,36 +57,6 @@ public final class InMemoryParkingRepository implements ParkingRepository {
 
     /** Returns this repository's immutable reference data. 中文：返回仓库的不可变基础资料。 */
     @Override public mia.parking.core.domain.AirportLayout loadAirportLayout() { return layout; }
-
-    /** Seeds XML reference data for this run only. 中文：只为本次运行初始化 XML 会员资料。 */
-    public synchronized void configureMemberships(List<Membership> members, java.math.BigDecimal amount) {
-        memberships.clear();
-        members.forEach(member -> memberships.put(member.id(), member));
-        monthlyFee = amount;
-    }
-    /** Returns copied membership records. 中文：读取会员资料副本。 */
-    @Override public synchronized List<Membership> loadMemberships() { return List.copyOf(memberships.values()); }
-    /** Creates an unused membership ID. 中文：新增未使用的会员编号。 */
-    @Override public synchronized void createMembership(Membership member) {
-        if (memberships.putIfAbsent(member.id(), member) != null) throw new IllegalArgumentException("Membership ID already exists.");
-    }
-    /** Updates without renaming or deleting the ID. 中文：修改已有编号，不删除历史关联。 */
-    @Override public synchronized void updateMembership(Membership member) {
-        if (!memberships.containsKey(member.id())) throw new IllegalArgumentException("Membership not found.");
-        memberships.put(member.id(), member);
-    }
-    /** Reads the global transport fee. 中文：读取机场统一运输月费。 */
-    @Override public synchronized java.math.BigDecimal transportMonthlyFee() { return monthlyFee; }
-    /** Reads simulated monthly payments. 中文：读取模拟月费记录。 */
-    @Override public synchronized List<MembershipCharge> loadMembershipCharges(String id) {
-        return monthlyCharges.values().stream().filter(c -> id == null || c.membershipId().equals(id))
-                .sorted(Comparator.comparing(MembershipCharge::recordedAt).reversed()).toList();
-    }
-    /** Reads payment attempts in the selected period. 中文：读取指定时间内的结算尝试。 */
-    @Override public synchronized List<SettlementRecord> loadSettlements(Instant from, Instant to) {
-        return settlements.stream().filter(r -> !r.recordedAt().isBefore(from) && r.recordedAt().isBefore(to))
-                .sorted(Comparator.comparing(SettlementRecord::recordedAt).thenComparingLong(SettlementRecord::id).reversed()).toList();
-    }
 
     /** Resolves flight metadata in the development fixture. 中文：读取开发样例中的航班资料。 */
     @Override public synchronized Optional<FlightInfo> findFlight(String number) {
@@ -137,12 +106,6 @@ public final class InMemoryParkingRepository implements ParkingRepository {
      */
     @Override
     public synchronized void saveSession(ParkingSession session) {
-        if (!sessions.containsKey(session.id()) && session.entry().userCategory() == UserCategory.PROFESSIONAL_TRANSPORT
-                && memberships.containsKey(session.entry().subscriptionId()) && monthlyFee.signum() > 0) {
-            var period = session.enteredAt().atZone(java.time.ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
-            String key = session.entry().subscriptionId() + ":" + period;
-            monthlyCharges.putIfAbsent(key, new MembershipCharge(session.entry().subscriptionId(), period, monthlyFee, "PAID", session.enteredAt()));
-        }
         sessions.put(session.id(), session);
     }
 
@@ -171,20 +134,26 @@ public final class InMemoryParkingRepository implements ParkingRepository {
         saveSettlementAttempt(settlement, "UNSPECIFIED", clock.now());
     }
 
-    /** Records the route and time as well as the amount. 中文：记录支付方式、时间与金额。 */
-    @Override public synchronized void saveSettlementAttempt(SettlementResult result, String method, Instant at) {
-        ParkingSession session = sessions.get(result.sessionId());
-        if (session == null) return;
-        settlements.add(new SettlementRecord(settlements.size() + 1L, session.entry().plate(), session.entry().userCategory(), method, result, at));
+    @Override public synchronized void saveSettlementAttempt(SettlementResult settlement, String method, Instant at) {
+        ParkingSession session = sessions.get(settlement.sessionId());
+        settlements.add(new SettlementRecord(session == null ? null : session.entry().plate(), method, at, settlement));
     }
-    /** Saves one successful exit and its receipt together. 中文：在同一仓库锁内保存离场与账单。 */
-    @Override public synchronized void saveExit(ParkingSession session, SettlementResult result, String gate, String method,
-                                               List<ParkingSpace> changedSpaces, List<Incident> changedIncidents) {
-        ParkingSession previous = sessions.get(session.id());
-        if (previous != null && previous.exitedAt() != null) return;
+
+    @Override public synchronized void saveExit(ParkingSession session, SettlementResult result, String gate,
+                                                 String method, List<ParkingSpace> spaces, List<Incident> incidents) {
         saveSettlementAttempt(result, method, session.exitedAt());
-        saveTransition(session, changedSpaces, changedIncidents);
+        saveTransition(session, spaces, incidents);
     }
+
+    @Override public synchronized List<SettlementRecord> loadSettlements(int limit) {
+        return settlements.reversed().stream().limit(Math.max(0, limit)).toList();
+    }
+
+    public synchronized void setMemberships(List<Membership> memberships) {
+        this.memberships = List.copyOf(memberships);
+    }
+
+    @Override public synchronized List<Membership> loadMemberships() { return memberships; }
 
     /**
      * 中文：使用快照恢复车位、会话和事件数据。

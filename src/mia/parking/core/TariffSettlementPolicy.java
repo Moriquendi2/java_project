@@ -11,6 +11,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.time.YearMonth;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.BiPredicate;
 import mia.parking.core.domain.EntryRequest;
 import mia.parking.core.domain.Incident;
@@ -25,6 +28,7 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
 
     /** A cumulative price for a stay up to the specified number of units. */
     public record Tier(Unit unit, int through, BigDecimal amount) { }
+    public record MonthlyCharge(String membershipId, YearMonth period, BigDecimal amount) { }
 
     private static final long HOUR = 3600;
     private static final long DAY = 24 * HOUR;
@@ -37,6 +41,7 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
     private final Map<Unit, TreeMap<Integer, BigDecimal>> rates = new EnumMap<>(Unit.class);
     private final BiPredicate<EntryRequest, Instant> activeMembership;
     private final BigDecimal monthlyTransportFee;
+    private final Map<String, MonthlyCharge> monthlyCharges = new LinkedHashMap<>();
 
     public TariffSettlementPolicy(List<Tier> tiers, BigDecimal monthlyTransportFee,
                                   BiPredicate<EntryRequest, Instant> activeMembership) {
@@ -73,7 +78,17 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
 
     @Override public synchronized boolean permitsEntry(EntryRequest entry, Instant at) {
         if (entry.userCategory() == UserCategory.OCCASIONAL) return true;
-        return entry.subscriptionId() != null && activeMembership.test(entry, at);
+        if (entry.subscriptionId() == null || !activeMembership.test(entry, at)) return false;
+        if (entry.userCategory() == UserCategory.PROFESSIONAL_TRANSPORT) {
+            YearMonth period = YearMonth.from(at.atZone(java.time.ZoneOffset.UTC));
+            String key = entry.subscriptionId() + ":" + period;
+            monthlyCharges.putIfAbsent(key, new MonthlyCharge(entry.subscriptionId(), period, monthlyTransportFee));
+        }
+        return true;
+    }
+
+    public synchronized List<MonthlyCharge> monthlyCharges() {
+        return List.copyOf(monthlyCharges.values());
     }
 
     @Override public String settlementMethod(ParkingSession session, String requested) {
@@ -89,17 +104,6 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
 
     @Override public SettlementResult settle(ParkingSession session, List<Incident> incidents,
                                                String requested, Instant now) {
-        var quote = quote(session, incidents, now);
-        String method = requested == null ? "" : requested.trim().toUpperCase(Locale.ROOT);
-        // Membership was authorized at admission, not re-evaluated after operator edits.
-        // 中文：会员权益在入场时确认，编辑或停用后不追溯修改已有会话。
-        boolean approved = (DIGITAL.contains(method) || "AUTO".equals(method))
-                && (session.entry().userCategory() != UserCategory.OCCASIONAL || !"AUTO".equals(method));
-        return new SettlementResult(session.id(), quote.parkingFee(), quote.fine(), quote.total(), approved, approved);
-    }
-
-    /** Pure pricing: never checks eligibility or records a monthly charge. 中文：纯计价，不校验资格或生成月费。 */
-    @Override public mia.parking.core.domain.BillingQuote quote(ParkingSession session, List<Incident> incidents, Instant now) {
         Duration parked = session.parkingDurationUntil(now);
         UserCategory category = session.entry().userCategory();
         boolean transportOverLimit = category == UserCategory.PROFESSIONAL_TRANSPORT
@@ -124,7 +128,10 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
         if (transportOverLimit || incidents.stream().anyMatch(i -> i.type() == Incident.Type.PARKING_TIMEOUT)) {
             fine = fine.add(OVERSTAY_FINE);
         }
-        return new mia.parking.core.domain.BillingQuote(session.id(), parked, fee, fine, fee.add(fine), session.leftSpaceAt() == null);
+        boolean approved = (DIGITAL.contains(requested == null ? "" : requested) || "AUTO".equals(requested))
+                && (category != UserCategory.OCCASIONAL || !"AUTO".equals(requested))
+                && permitsEntry(session.entry(), session.enteredAt());
+        return new SettlementResult(session.id(), fee, fine, fee.add(fine), approved, approved);
     }
 
     private static boolean exceedsPassLimit(Duration parked) {

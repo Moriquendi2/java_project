@@ -10,7 +10,6 @@ import mia.parking.core.domain.FlightInfo;
 import mia.parking.infrastructure.persistence.InMemoryParkingRepository;
 import mia.parking.infrastructure.persistence.JdbcParkingRepository;
 import mia.parking.infrastructure.persistence.SiteLayoutImporter;
-import mia.parking.infrastructure.config.ApplicationPaths;
 import mia.parking.core.port.ParkingRepository;
 import mia.parking.core.domain.ParkingSpaceStatus;
 import mia.parking.infrastructure.recovery.CacheBackupTask;
@@ -83,8 +82,9 @@ public final class ParkingRuntime implements AutoCloseable {
             devices.restoreState(reports, saved.map(s -> s.devices()).orElseGet(java.util.List::of));
         }
         var tariff = database == null
-                ? SiteLayoutImporter.offlineTariff(ApplicationPaths.resource(
-                        layout.id().equals("REG-02") ? "regional.xml" : "mia.xml"), (InMemoryParkingRepository) repository)
+                ? SiteLayoutImporter.offlineTariff(ParkingApplication.applicationDirectory().resolve("files")
+                        .resolve(layout.id().equals("REG-02") ? "regional.xml" : "mia.xml"),
+                        (InMemoryParkingRepository) repository)
                 : database.loadTariff();
         service = new DefaultParkingControlService(repository, store, clock, devices, tariff);
         if (database == null && saved.isPresent()) service.restoreSnapshot();

@@ -13,10 +13,6 @@ import mia.parking.core.domain.SettlementResult;
  */
 @FunctionalInterface
 public interface SettlementPolicy {
-    /** Prices a visit without authorizing payment. 中文：纯查询报价，不产生扣费和放行副作用。 */
-    default mia.parking.core.domain.BillingQuote quote(ParkingSession session, List<Incident> incidents, Instant now) {
-        throw new UnsupportedOperationException("Price preview is unavailable for this policy.");
-    }
     /** Calculates and authorizes settlement; failed payment must return gateAllowed=false.
      * 中文：计算并确认结算；支付失败时必须禁止放行。
      */

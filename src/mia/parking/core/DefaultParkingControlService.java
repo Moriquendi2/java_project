@@ -22,6 +22,26 @@ public class DefaultParkingControlService implements ParkingControlService {
         return repository.loadMemberships();
     }
 
+    @Override public boolean isPersistent() { return repository.isPersistent(); }
+    @Override public synchronized void createMembership(Membership member) { validateMembership(member); repository.createMembership(member); }
+    @Override public synchronized void updateMembership(Membership member) { validateMembership(member); repository.updateMembership(member); }
+    private void validateMembership(Membership member) {
+        Objects.requireNonNull(member);
+        if (member.category() == UserCategory.PROFESSIONAL_TRANSPORT && getTransportMonthlyFee().signum() <= 0)
+            throw new IllegalArgumentException("No transport monthly rate is configured for this airport.");
+    }
+    @Override public List<MembershipCharge> getMembershipCharges(String id) { return repository.loadMembershipCharges(id); }
+    @Override public BigDecimal getTransportMonthlyFee() { return billing.transportMonthlyFee(); }
+    @Override public synchronized BillingQuote getBillingQuote(String id) {
+        ParkingSession session = cache.sessions().stream().filter(s -> s.id().equals(id)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Active session not found."));
+        return billing.quote(session, cache.incidents().stream().filter(i -> belongsTo(i, session)).toList(), clock.now());
+    }
+    @Override public List<SettlementRecord> getSettlements(Instant from, Instant to) {
+        if (from == null || to == null || !to.isAfter(from)) throw new IllegalArgumentException("Invalid history interval.");
+        return repository.loadSettlements(from, to);
+    }
+
     private final ParkingRepository repository;
     private final SnapshotStore snapshots;
     private final Clock clock;
@@ -35,6 +55,60 @@ public class DefaultParkingControlService implements ParkingControlService {
     private Instant restoredAt;
     private int restoredSessions;
     private String backupError;
+
+    /** Reads durable monthly receivables; this query never collects money. 中文：查询持久化月账单，不触发扣款。 */
+    @Override public synchronized List<EmployeeMonthlyBill> getEmployeeMonthlyBills(){return repository.loadEmployeeBills();}
+
+    /** Processes OPEN bills in completed UTC months only; failed bills need explicit retry.
+     * 中文：仅自动处理已结束 UTC 月份的 OPEN 账单；失败须明确重试。
+     */
+    @Override public synchronized void processEmployeeMonthlyBills(){
+        var current=clock.now().atZone(java.time.ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
+        for(var bill:repository.loadEmployeeBills())if(bill.month().isBefore(current)&&bill.status()==EmployeeMonthlyBill.Status.OPEN)
+            collectEmployeeBill(bill.membershipId(),bill.month());
+    }
+
+    /** Retries a closed month without reopening any parking visit. 中文：重试已结束月账单，不重新打开停车会话。 */
+    @Override public synchronized EmployeeMonthlyBill retryEmployeeMonthlyBill(String member,java.time.LocalDate month){
+        if(month==null||!month.isBefore(clock.now().atZone(java.time.ZoneOffset.UTC).toLocalDate().withDayOfMonth(1)))
+            throw new IllegalArgumentException("Only completed UTC months may be collected.");
+        return collectEmployeeBill(member,month);
+    }
+
+    /** Uses the bill identifier for idempotent collection, independently of exit terminals.
+     * 中文：按账单编号幂等扣款，与出口终端独立。
+     */
+    private EmployeeMonthlyBill collectEmployeeBill(String member,java.time.LocalDate month){
+        // Preserve the exact receivable before the independent bank receipt can outlive a crash.
+        // 中文：独立银行凭证可能先于崩溃存活，因此扣款前先保存完整内存应收，避免恢复后金额变化。
+        if(!repository.isPersistent())saveSnapshot();
+        var result=repository.collectEmployeeBill(member,month,clock.now(),bill->bill.total().signum()==0||
+                devices.captureMonthlyDebit(bill.id(),bill.membershipId(),bill.total()));
+        if(!repository.isPersistent())saveSnapshot();
+        return result;
+    }
+
+    /** Runs device self-test and routes failures into business alerts and quarantine.
+     * 中文：执行设备自检，将失败接入业务告警和车位隔离。
+     */
+    @Override public synchronized boolean selfTestDevice(String id){
+        var device=devices.findDevice(id)
+                .orElseThrow(()->new IllegalArgumentException("Unknown device: "+id));
+        boolean healthy=devices.selfTest(id);String message="SELF_TEST_FAILED:"+id;
+        var prior=cache.incidents().stream().filter(i->i.type()==Incident.Type.DEVICE_FAILURE&&message.equals(i.message())&&!i.resolved()).toList();
+        if(healthy){
+            for(var incident:prior)commit(null,List.of(),List.of(new Incident(incident.id(),incident.type(),incident.message(),incident.zoneId(),
+                    incident.spaceId(),incident.plate(),incident.occurredAt(),true,incident.sessionId())));
+            return true;
+        }
+        ParkingSpace space=device.spaceId()==null?null:cache.space(device.spaceId());
+        if(!prior.isEmpty()&&(space==null||!space.enabled()))return false;
+        List<ParkingSpace> changes=space==null?List.of():List.of(withState(space,ParkingSpaceStatus.DISABLED,space.assignedPlate(),false));
+        var alerts=prior.isEmpty()?List.of(incident(Incident.Type.DEVICE_FAILURE,message,space,space==null?null:space.assignedPlate(),clock.now())):List.<Incident>of();
+        commit(null,changes,alerts);
+        if(space!=null)devices.setSpaceEnabled(space.id(),false);
+        updateCapacityAlerts();return false;
+    }
 
     /** Wires the existing demonstration payment policy for A/C integration.
      * 中文：接入已有演示计费替身，供 A/C 联调。
@@ -94,14 +168,16 @@ public class DefaultParkingControlService implements ParkingControlService {
                 raw.expectedDuration(), raw.accessibleSpaceRequired(), raw.chargingSpaceRequired(), text(raw.preferredZoneId()));
         Instant enteredAt = clock.now();
         if (!billing.permitsEntry(request, enteredAt)) {
-            return rejected("An active professional transport pass is required.");
+            return rejected("An active membership matching the selected user category is required.");
         }
         Optional<ParkingSpace> candidate = allocator.choose(layout, cache.spaces(), zoneSnapshots(), request, flight, clock.now());
         if (candidate.isEmpty()) return rejected("No qualified space is available; try another area or wait.");
         ParkingSpace space = candidate.get();
         ParkingSession session = new ParkingSession(UUID.randomUUID().toString(), request, space.id(), null,
                 enteredAt, null, null, null, null);
-        commit(session, List.of(withState(space, ParkingSpaceStatus.RESERVED, plate, true)), List.of());
+        ParkingSpace reserved = withState(space, ParkingSpaceStatus.RESERVED, plate, true);
+        repository.saveAdmission(session, List.of(reserved), billing.transportMonthlyFee());
+        cache.put(session); cache.put(reserved);
         updateCapacityAlerts();
         String route = "Gate " + request.entryGateId() + " -> Zone " + space.zoneId() + " -> Aisle "
                 + layout.space(space.id()).aisleCode() + " -> Space " + layout.space(space.id()).number()
@@ -122,6 +198,8 @@ public class DefaultParkingControlService implements ParkingControlService {
         Instant at = event.occurredAt() == null ? clock.now() : event.occurredAt();
         if (at.isAfter(clock.now())) return;
         if (event.type() == SpaceEvent.Type.DEVICE_FAILURE) {
+            var failedDevices=devices.queryDevices().stream().filter(d->space.id().equals(d.spaceId())&&!d.online()).toList();
+            if(!failedDevices.isEmpty()){for(var device:failedDevices)selfTestDevice(device.id());return;}
             List<Incident> alerts = new ArrayList<>();
             if (space.enabled()) alerts.add(incident(Incident.Type.DEVICE_FAILURE,
                     "Space device reported a failure.", space, space.assignedPlate(), at));
@@ -251,7 +329,8 @@ public class DefaultParkingControlService implements ParkingControlService {
         if (result == null || !session.id().equals(result.sessionId())) return refused(session.id());
         String method = billing.settlementMethod(session, requested);
         boolean automaticDebit = Set.of("AUTO_DEBIT", "MONTHLY_DEBIT", "MONTHLY_PASS").contains(method);
-        if (!result.paid() || !result.gateAllowed()
+        boolean deferred = "MONTHLY_DEBIT".equals(method)&&session.entry().userCategory()==UserCategory.AIRPORT_EMPLOYEE;
+        if ((!result.paid()&&!deferred) || !result.gateAllowed()
                 || !automaticDebit && !devices.capturePayment(request.exitGateId(), method)) {
             SettlementResult failure = new SettlementResult(result.sessionId(), result.parkingFee(),
                     result.fine(), result.total(), false, false);
@@ -288,9 +367,10 @@ public class DefaultParkingControlService implements ParkingControlService {
     @Override public synchronized void setSpaceEnabled(String id, boolean enabled) {
         ParkingSpace space = cache.space(id);
         if (space == null) return;
-        if (enabled && devices.queryDevices().stream().anyMatch(d -> id.equals(d.spaceId()) && !d.online()))
-            throw new IllegalStateException("Restart the failed camera or sensor before enabling this space.");
         if (enabled) {
+            boolean healthy=true;
+            for(var device:devices.queryDevices())if(id.equals(device.spaceId()))healthy=selfTestDevice(device.id())&&healthy;
+            if(!healthy)throw new IllegalStateException("Restart the failed camera or sensor before enabling this space.");
             DeviceSpaceStatus report = devices.querySpaceStatus().stream().filter(s -> id.equals(s.spaceId())).findFirst().orElse(null);
             boolean occupied = hasPhysicalOccupant(space);
             if (report == null || report.occupied() != occupied || occupied && !samePlate(report.plate(), space.assignedPlate()))
@@ -504,7 +584,7 @@ public class DefaultParkingControlService implements ParkingControlService {
             Instant now = clock.now();
             snapshots.save(new ParkingStateSnapshot(now, cache.spaces(), cache.sessions(), cache.incidents(),
                     devices.querySpaceStatus().stream().map(s -> new SpaceSensorState(s.spaceId(), s.enabled(), s.occupied(), s.plate())).toList(),
-                    layout, devices.queryDevices()));
+                    layout, devices.queryDevices(),repository.loadEmployeeBills()));
             lastSavedAt = now; backupError = null;
         } catch (RuntimeException failure) { backupError = failure.getMessage(); throw failure; }
     }
@@ -513,13 +593,18 @@ public class DefaultParkingControlService implements ParkingControlService {
      * 中文：恢复前校验检查点，再核对设备当前报告。
      */
     @Override public synchronized void restoreSnapshot() {
+        if(repository.isPersistent()) {
+            cache.replace(repository.loadSpaces(),repository.loadActiveSessions(),repository.loadRecentIncidents(Integer.MAX_VALUE));
+            restoredAt=clock.now();restoredSessions=cache.sessions().size();
+            initializeCapacityBands();reconcileDeviceState();return;
+        }
         snapshots.load().ifPresent(saved -> {
             validateSnapshot(saved);
             repository.restoreState(saved);
             cache.replace(saved.spaces(), saved.sessions(), saved.incidents());
             lastSavedAt = saved.savedAt(); restoredAt = clock.now(); restoredSessions = saved.sessions().size();
             initializeCapacityBands();
-            reconcileDevices();
+            reconcileDeviceState();
         });
     }
 
@@ -552,7 +637,8 @@ public class DefaultParkingControlService implements ParkingControlService {
     /** Quarantines discrepancies rather than guessing a parking time or discarding a visit.
      * 中文：状态冲突时停用并告警，不猜测停车时间或丢弃会话。
      */
-    private void reconcileDevices() {
+    @Override public synchronized void reconcileDeviceState() {
+        for(var device:devices.queryDevices())if(!device.online())selfTestDevice(device.id());
         Map<String, DeviceSpaceStatus> reported = devices.querySpaceStatus().stream()
                 .collect(Collectors.toMap(DeviceSpaceStatus::spaceId, s -> s, (a, b) -> b));
         Set<String> parked = cache.sessions().stream().filter(s -> s.parkedAt() != null && s.leftSpaceAt() == null)
@@ -568,9 +654,11 @@ public class DefaultParkingControlService implements ParkingControlService {
                     && (!physical || samePlate(report.plate(), space.assignedPlate()))) continue;
             String evidence = !physical && report != null && report.occupied() && text(report.plate()) != null
                     ? report.plate().trim().toUpperCase(Locale.ROOT) : space.assignedPlate();
+            String message="RECOVERY_DEVICE_MISMATCH: verify vehicle and sensor.";
+            boolean already=cache.incidents().stream().anyMatch(i->i.type()==Incident.Type.DEVICE_FAILURE&&space.id().equals(i.spaceId())
+                    &&message.equals(i.message())&&!i.resolved());
             commit(null, List.of(withState(space, ParkingSpaceStatus.DISABLED, evidence, false)),
-                    List.of(incident(Incident.Type.DEVICE_FAILURE, "RECOVERY_DEVICE_MISMATCH: verify vehicle and sensor.",
-                            space, evidence, clock.now())));
+                    already?List.of():List.of(incident(Incident.Type.DEVICE_FAILURE,message,space,evidence,clock.now())));
             devices.setSpaceEnabled(space.id(), false);
         }
         updateCapacityAlerts();

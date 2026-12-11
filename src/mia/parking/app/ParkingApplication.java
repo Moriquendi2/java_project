@@ -5,6 +5,7 @@ import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.nio.file.Path;
+import mia.parking.infrastructure.config.ApplicationPaths;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import mia.parking.infrastructure.time.SimulationClock;
@@ -33,6 +34,7 @@ public final class ParkingApplication {
         this.dataDirectory = dataDirectory;
         database = mysqlConfig == null ? null : new JdbcParkingRepository(mysqlConfig, clock);
         if (database != null) {
+            database.verifySchema();
             SiteLayoutImporter.importOnce(database, site);
             initialLayout = database.loadAirportLayout();
         }
@@ -101,11 +103,6 @@ public final class ParkingApplication {
      * 中文：从 JAR 或项目目录定位运行文件，避免依赖调用者的工作目录。
      */
     static Path applicationDirectory() {
-        try {
-            Path code = Path.of(ParkingApplication.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-            return java.nio.file.Files.isRegularFile(code) ? code.getParent()
-                    : code.getFileName().toString().equals("checks") ? code.getParent().getParent()
-                    : code.getFileName().toString().equals("out") ? code.getParent() : code;
-        } catch (java.net.URISyntaxException failure) { throw new IllegalStateException("Cannot locate application files.", failure); }
+        return ApplicationPaths.root();
     }
 }

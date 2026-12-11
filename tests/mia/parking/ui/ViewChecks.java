@@ -57,7 +57,7 @@ public final class ViewChecks {
                 service.checkTimeouts();
                 service.setSpaceEnabled("A-X12", false);
                 ControlCenterView view = new ControlCenterView(service, devices, clock, simulator);
-                view.stop();
+                pause(view);
                 try {
                     EntryResult external=service.handleEntry(new EntryRequest("EXTERNAL-42","CAR",UserCategory.SUBSCRIBER,"SUB-EXTERNAL","WEST","EXT42","1","External Air",Duration.ofHours(1),false,false));
                     Method businessDetails=ControlCenterView.class.getDeclaredMethod("sessionDetails",ParkingSession.class);businessDetails.setAccessible(true);
@@ -185,7 +185,7 @@ public final class ViewChecks {
             var repository=new InMemoryParkingRepository(layout,clock);var devices=new SimulatedDeviceGateway();
             var service=new DemoParkingControlService(repository,new InMemorySnapshotStore(),clock,devices);
             try(var simulator=new ScenarioSimulator(service,devices,clock)){
-                ControlCenterView view=new ControlCenterView(service,devices,clock,simulator);view.stop();
+                ControlCenterView view=new ControlCenterView(service,devices,clock,simulator);pause(view);
                 try{
                     String prefix=layout.spaces().size()>1000?"large":"regional";
                     for(String module:List.of("dashboard","spaces","devices","simulation","vehicles")){
@@ -223,6 +223,13 @@ public final class ViewChecks {
     /** Clicks every tab in both languages and checks refresh and language-switch stability.
      * 中文：在两种语言下实际点击全部导航，检查刷新及语言切换后的选中效果。
      */
+    private static void pause(ControlCenterView view) {
+        try { for (String name : List.of("liveTimer", "animationTimer")) {
+            Field timer = ControlCenterView.class.getDeclaredField(name); timer.setAccessible(true);
+            ((javax.swing.Timer) timer.get(view)).stop();
+        } } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+    }
+
     private static void navigation(ControlCenterView view) throws Exception {
         List<String> order = List.of("spaces", "devices", "simulation", "vehicles", "security", "backup",
                 "fees", "users", "logs", "dashboard", "backup", "vehicles");

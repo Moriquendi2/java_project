@@ -20,10 +20,22 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'B-module tariff checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.MembershipBillingChecks
     if ($LASTEXITCODE -ne 0) { throw 'Membership and billing integration checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.MonthlyRecoveryChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Employee monthly and independent device checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.MonthlyViewChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Employee monthly page checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.BusinessViewChecks
     if ($LASTEXITCODE -ne 0) { throw 'Business page checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.BusinessIntegrationChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Main business navigation checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.BusinessIntegrationChecks --memory files/regional.xml
+    if ($LASTEXITCODE -ne 0) { throw 'Regional main business navigation checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CoreChecks
     if ($LASTEXITCODE -ne 0) { throw 'A-module checks failed.' }
+    # Verify XML-driven overview geometry, transformed clicks and vehicle animation.
+    # 中文：验证 XML 总览几何、缩放点击及沿路车辆动画。
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.OverviewChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Overview layout checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CrashRecoveryChecks
     if ($LASTEXITCODE -ne 0) { throw 'Cross-process JVM recovery checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ScenarioChecks

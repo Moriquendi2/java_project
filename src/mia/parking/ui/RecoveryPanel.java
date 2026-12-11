@@ -56,7 +56,9 @@ final class RecoveryPanel extends JPanel {
             }.execute();
         });
         add(save); add(Box.createVerticalStrut(20));
-        JTextArea help = new JTextArea(t(
+        JTextArea help = new JTextArea(service.isPersistent()?t(
+                "MySQL 模式从已提交的停车、结算和账单记录恢复，不用旧缓存覆盖数据库。模拟现场使用独立设备文件保存，重启时与业务状态核对。请沿用同一机场及数据目录。\n\n发现占用、车牌或设备状态冲突时，保留会话并停用相关车位、发布告警；核实设备和车辆后人工恢复。重启及自检通过不会自动启用车位。自动车流保持暂停。",
+                "MySQL restores committed visits, settlements and monthly bills; old cache data never overwrites the database. Independent simulated device evidence is compared with business records on restart. Keep the same airport and data directory.\n\nConflicting occupancy, plates or device states retain visits, disable affected spaces and raise alerts. Inspect the vehicle and devices before manually enabling a space. Restart or a passed self-test never enables spaces automatically. Traffic remains paused."):t(
                 "运行缓存每 5 秒自动保存一次，窗口正常关闭时再保存一次。强制结束 JVM 后，使用同一机场和数据目录重启，即会恢复最后一个完整检查点。最近一次检查点之后的操作可能需要重做。\n\n恢复后的车辆可在“车辆出入场”页面继续手动推进；自动车流保持暂停。设备报告与缓存冲突时，相关车位会停用并发布告警，请先核实传感器和车辆。",
                 "The running cache is saved every 5 seconds and again on normal window close. After terminating the JVM, restart with the same airport and data directory to restore the last complete checkpoint. Actions after that checkpoint may need repeating.\n\nContinue restored vehicles manually on Vehicle Flow; automatic traffic remains paused. A device/cache discrepancy disables the space and raises an alert for inspection."));
         help.setEditable(false); help.setLineWrap(true); help.setWrapStyleWord(true);

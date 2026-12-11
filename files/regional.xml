@@ -123,8 +123,11 @@
     <flight number="DEMO-LATE" terminal="DOM" airline="DEMO" direction="DEPARTURE" at="2026-12-09T16:00:00Z"/>
     <flight number="DEMO-ARR" terminal="DOM" airline="DEMO" direction="ARRIVAL" at="2026-12-09T09:00:00Z"/>
     <membership id="DEMO-SUB" category="SUBSCRIBER" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <!-- Employee monthly billing uses actual parking fees and fines in the UTC exit month.
+         中文：员工按 UTC 出场月份汇总实际停车费及罚款；这里只初始化会员，表结构由 db.sql 提供。 -->
     <membership id="DEMO-EMP" category="AIRPORT_EMPLOYEE" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
     <membership id="DEMO-AIR" category="AIRLINE_STAFF" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z"/>
+    <!-- This fixed transport pass is separate from employee receivables. 中文：运输月包固定费与员工实际费用月结分开。 -->
     <transportPass id="DEMO-TRN" from="2026-01-01T00:00:00Z" until="2027-01-01T00:00:00Z" monthlyAmount="240.00"/>
     <rate unit="HOUR" through="1" amount="6.00"/>
     <rate unit="HOUR" through="3" amount="12.00"/>

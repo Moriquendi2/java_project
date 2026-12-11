@@ -37,9 +37,14 @@ Membership management / 会员管理
 --------------------------------
 Offline edits are run-only. MySQL edits update MEMBERSHIP without changing the
 category stored on admitted visits. IDs cannot be renamed or physically deleted.
-Existing databases: USE the correct schema and SOURCE
-files/migrations/001-membership-enabled.sql; no database reset is required.
-The new db.sql already includes enabled. Optional test credentials belong in
+Existing databases: stop the app and back up, check the database name at the top
+of db.sql matches your connection, then SET @mia_seed_demo=0; SOURCE db.sql;
+the same script creates or upgrades without resetting existing records.
+中文：初始化及旧库升级统一使用项目根目录 db.sql，不重建数据库或重导机场 XML。
+Optional test credentials belong in
 files/database-test.properties and are excluded from files.zip.
 Professional transport monthly charges are created only with successful entry;
 preview and eligibility queries never charge. A member is charged once per UTC month.
+Airport employee membership (DEMO-EMP) instead accumulates actual parking fees
+and fines in the UTC exit month, with collection after that month closes.
+中文：员工月结按实际出场月份归集整次费用；transportPass 的固定月包并非员工月结费率。

@@ -15,7 +15,8 @@ public record ParkingStateSnapshot(
         List<Incident> incidents,
         List<SpaceSensorState> deviceStatuses,
         AirportLayout airportLayout,
-        List<DeviceSnapshot> devices) implements java.io.Serializable {
+        List<DeviceSnapshot> devices,
+        List<EmployeeMonthlyBill> employeeBills) implements java.io.Serializable {
     /**
      * 中文：复制集合，确保恢复快照不可变。
      */
@@ -25,6 +26,13 @@ public record ParkingStateSnapshot(
         incidents = List.copyOf(incidents);
         deviceStatuses = List.copyOf(deviceStatuses);
         devices = List.copyOf(devices);
+        employeeBills = employeeBills==null?List.of():List.copyOf(employeeBills);
+    }
+
+    /** Preserves old snapshot constructors and serialized records. 中文：兼容旧快照构造方法和序列化记录。 */
+    public ParkingStateSnapshot(Instant savedAt,List<ParkingSpace> spaces,List<ParkingSession> sessions,List<Incident> incidents,
+                                List<SpaceSensorState> deviceStatuses,AirportLayout airportLayout,List<DeviceSnapshot> devices){
+        this(savedAt,spaces,sessions,incidents,deviceStatuses,airportLayout,devices,List.of());
     }
 
     /** Keeps adapters that do not store physical-device reports source compatible.

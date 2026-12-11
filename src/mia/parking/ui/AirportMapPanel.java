@@ -41,6 +41,7 @@ final class AirportMapPanel extends JPanel {
     private final Clock clock;
     private final State state;
     private final Actions actions;
+    private final OverviewLayout autoOverview;
     private final JPanel toolbar=new JPanel(new BorderLayout());
     private final Canvas canvas=new Canvas();
     private final JScrollPane mapScroll;
@@ -61,6 +62,7 @@ final class AirportMapPanel extends JPanel {
     AirportMapPanel(AirportLayout layout,UiLanguage language,Clock clock,State state,Actions actions) {
         super(new BorderLayout());
         this.layout=layout;this.language=language;this.clock=clock;this.state=state;this.actions=actions;
+        autoOverview=layout.geometry().isEmpty()&&layout.roads().isEmpty()?new OverviewLayout(layout):null;
         pendingScroll=new java.awt.Point(state.scrollX,state.scrollY);
         for(Space space:layout.spaces())groups.computeIfAbsent(space.zoneId(),id->new LinkedHashMap<>())
                 .computeIfAbsent(space.aisleCode(),id->new ArrayList<>()).add(space);
@@ -210,6 +212,8 @@ final class AirportMapPanel extends JPanel {
                 /** Updates hover feedback only. 中文：仅更新悬停反馈。 */
                 @Override public void mouseMoved(MouseEvent e){Hit hit=hit(e.getPoint());String next=hit==null?null:hit.kind()+hit.id();
                     if(!java.util.Objects.equals(hover,next)){hover=next;setCursor(hit==null?Cursor.getDefaultCursor():Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));repaint();}}
+                /** Clears relation highlighting on exit. 中文：鼠标离开地图后清除关联高亮。 */
+                @Override public void mouseExited(MouseEvent e){hover=null;setCursor(Cursor.getDefaultCursor());repaint();}
             };
             addMouseListener(mouse);addMouseMotionListener(mouse);
         }
@@ -219,6 +223,7 @@ final class AirportMapPanel extends JPanel {
         @Override public Dimension getPreferredSize(){
             int width=getParent()==null?1000:Math.max(1,getParent().getWidth());
             int height=getParent()==null||getParent().getHeight()<=0?540:getParent().getHeight();
+            if(state.level==Level.OVERVIEW)return new Dimension(width,height);
             double scale=Math.min(width/1200.0,height/650.0);
             return new Dimension(width,Math.max(height,(int)Math.ceil(worldHeight()*scale)));
         }
@@ -230,9 +235,11 @@ final class AirportMapPanel extends JPanel {
             g.setColor(new Color(224,233,244));for(int x=0;x<getWidth();x+=31)g.drawLine(x,0,x,getHeight());
             for(int y=0;y<getHeight();y+=31)g.drawLine(0,y,getWidth(),y);
             int viewportHeight=getParent()==null?540:Math.max(1,getParent().getHeight());
-            double scale=Math.min(getWidth()/1200.0,viewportHeight/650.0);
-            double vertical=worldHeight()<=650?(viewportHeight-650*scale)/2:0;
-            transform=new AffineTransform();transform.translate((getWidth()-1200*scale)/2,vertical);transform.scale(scale,scale);
+            double worldWidth=state.level==Level.OVERVIEW&&autoOverview!=null?autoOverview.width:1200;
+            double referenceHeight=state.level==Level.OVERVIEW&&autoOverview!=null?autoOverview.height:650;
+            double scale=Math.min(getWidth()/worldWidth,viewportHeight/referenceHeight);
+            double vertical=state.level==Level.OVERVIEW||worldHeight()<=650?(viewportHeight-referenceHeight*scale)/2:0;
+            transform=new AffineTransform();transform.translate((getWidth()-worldWidth*scale)/2,vertical);transform.scale(scale,scale);
             g.transform(transform);hits.clear();
             if(state.level==Level.OVERVIEW)overview(g);else if(state.level==Level.ZONE)zone(g);else aisle(g);
             movingCars(g);g.dispose();
@@ -240,7 +247,7 @@ final class AirportMapPanel extends JPanel {
         /** Uses native viewport width and vertical scrolling. 中文：跟随原生视口宽度并支持纵向滚动。 */
         @Override public boolean getScrollableTracksViewportWidth(){return true;}
         /** Preserves content height. 中文：保留内容高度。 */
-        @Override public boolean getScrollableTracksViewportHeight(){return false;}
+        @Override public boolean getScrollableTracksViewportHeight(){return state.level==Level.OVERVIEW;}
         /** Supplies the native preferred viewport size. 中文：提供原生视口首选尺寸。 */
         @Override public Dimension getPreferredScrollableViewportSize(){return new Dimension(1000,540);}
         /** Supplies small scroll steps. 中文：提供小步滚动距离。 */
@@ -268,6 +275,7 @@ final class AirportMapPanel extends JPanel {
 
     /** Draws configured airport nodes, roads and device markers. 中文：绘制配置的机场节点、道路和设备标记。 */
     private void overview(Graphics2D g){
+        if(autoOverview!=null){automaticOverview(g);return;}
         centered(g,layout.name()+" · "+text("map.overview"),600,30,13,UiTheme.MUTED,true);
         Color[] fills={new Color(255,244,197),new Color(251,215,200),new Color(222,223,241),new Color(219,233,201),new Color(215,220,228),new Color(255,197,143)};
         for(int i=0;i<layout.terminals().size();i++){
@@ -292,7 +300,10 @@ final class AirportMapPanel extends JPanel {
         List<List<Point>> roads=layout.roads().isEmpty()?automaticRoads():layout.roads();
         for(List<Point> points:roads)drawRoad(g,points);
         for(Zone zone:layout.zones()){
-            Rectangle2D bounds=worldShape(nodes.get("zone:"+zone.id())).getBounds2D();double x=bounds.getCenterX(),y=bounds.getMaxY()+(bounds.getHeight()<100?24:-15);
+            MapNode node=nodes.get("zone:"+zone.id());Rectangle2D bounds=worldShape(node).getBounds2D();
+            double x=bounds.getCenterX(),labelY=node.label().y()*650;
+            double contentBottom=labelY+36;
+            double y=Math.max(bounds.getMaxY()-15,contentBottom+8+20);
             g.setColor(UiTheme.BLUE);g.fillRoundRect((int)x-18,(int)y-20,36,40,6,6);centered(g,"P",x,y+9,28,Color.WHITE,true);
             hits.add(new Hit(new Rectangle2D.Double(x-22,y-24,44,48),"zone",zone.id(),zone.name()));
             var first=layout.spaces().stream().filter(space->space.zoneId().equals(zone.id())).findFirst();
@@ -305,6 +316,106 @@ final class AirportMapPanel extends JPanel {
             devicePin(g,x-36,y-35,"CAM-GATE-"+gate.id(),false);
         }
     }
+    /** Paints the SQL/XML topology from reserved geometry, with connections behind all card content.
+     * 中文：按预留几何绘制 SQL/XML 拓扑，连线位于全部卡片内容后方。
+     */
+    private void automaticOverview(Graphics2D g){
+        g.setFont(new Font(UiTheme.FONT_FAMILY,Font.BOLD,13));
+        centered(g,OverviewLayout.ellipsis(layout.name()+" · "+text("map.overview"),g.getFontMetrics(),
+                (int)autoOverview.width-80),autoOverview.width/2,28,13,UiTheme.MUTED,true);
+        for(var connection:autoOverview.connections)drawConnection(g,connection,false);
+        for(var connection:autoOverview.connections)
+            if(("zone"+connection.zoneId()).equals(hover)||("terminal"+connection.terminalId()).equals(hover))
+                drawConnection(g,connection,true);
+        // Paint all road casings, then surfaces, then dashes so junctions remain continuous.
+        // 中文：依次绘制全部路沿、路面及虚线，保持交叉路口连续。
+        for(int layer=0;layer<3;layer++)for(List<Point2D> road:autoOverview.roads)paintRoad(g,polyline(road),layer);
+        Color[] fills={new Color(255,244,197),new Color(251,215,200),new Color(222,223,241),new Color(219,233,201),new Color(215,220,228),new Color(255,197,143)};
+        int index=0;
+        for(var terminal:autoOverview.terminals.values()){
+            Rectangle2D b=terminal.bounds();
+            Shape card=new RoundRectangle2D.Double(b.getX(),b.getY(),b.getWidth(),b.getHeight(),10,10);
+            g.setColor(fills[index++%fills.length]);g.fill(card);g.setColor(new Color(139,170,205));g.setStroke(new BasicStroke(1.6f));g.draw(card);
+            nameLines(g,terminal.terminal().name(),new Rectangle2D.Double(b.getX()+12,b.getY()+10,b.getWidth()-24,42),16,UiTheme.INK);
+            g.setFont(new Font(UiTheme.FONT_FAMILY,Font.PLAIN,10));
+            centered(g,OverviewLayout.ellipsis(terminal.terminal().id(),g.getFontMetrics(),130),b.getCenterX(),b.getMaxY()-12,10,UiTheme.MUTED,false);
+            plane(g,b.getCenterX(),52);
+            hits.add(new Hit(card,"terminal",terminal.terminal().id(),terminal.terminal().name()+" · "+terminal.terminal().id()));
+        }
+        for(var zone:autoOverview.zones.values()){
+            Rectangle2D b=zone.bounds();ZoneSnapshot stats=zoneStats(zone.zone().id());
+            Shape card=new RoundRectangle2D.Double(b.getX(),b.getY(),b.getWidth(),b.getHeight(),12,12);
+            g.setPaint(new GradientPaint(0,(float)b.getMinY(),Color.WHITE,0,(float)b.getMaxY(),new Color(233,242,252)));
+            g.fill(card);g.setColor(new Color(130,171,213));g.setStroke(new BasicStroke(1.8f));g.draw(card);
+            Rectangle2D badge=zone.badge();g.setColor(UiTheme.BLUE);
+            g.fillRoundRect((int)badge.getX(),(int)badge.getY(),(int)badge.getWidth(),(int)badge.getHeight(),6,6);
+            g.setColor(Color.WHITE);g.setStroke(new BasicStroke(3));
+            g.draw(new RoundRectangle2D.Double(badge.getX(),badge.getY(),badge.getWidth(),badge.getHeight(),6,6));
+            centered(g,"P",badge.getCenterX(),badge.getY()+30,28,Color.WHITE,true);
+            nameLines(g,zone.zone().name(),zone.name(),16,new Color(65,102,143));
+            Rectangle2D metrics=zone.metrics();
+            String usage=stats.occupiedSpaces()+" / "+stats.totalSpaces()+" · "+stats.occupancyPercent()+"%";
+            g.setFont(new Font(UiTheme.FONT_FAMILY,Font.PLAIN,12));
+            centered(g,OverviewLayout.ellipsis(usage,g.getFontMetrics(),(int)metrics.getWidth()),metrics.getCenterX(),metrics.getY()+15,12,UiTheme.MUTED,false);
+            Rectangle2D bar=zone.progress();g.setColor(new Color(217,230,243));g.fill(new RoundRectangle2D.Double(bar.getX(),bar.getY(),bar.getWidth(),bar.getHeight(),6,6));
+            g.setColor(stats.occupancyPercent()>=90?UiTheme.RED:stats.occupancyPercent()>=80?UiTheme.AMBER:UiTheme.GREEN);
+            g.fill(new RoundRectangle2D.Double(bar.getX(),bar.getY(),bar.getWidth()*Math.min(100,Math.max(0,stats.occupancyPercent()))/100,bar.getHeight(),6,6));
+            hits.add(new Hit(card,"zone",zone.zone().id(),zone.zone().name()+" · "+usage));
+            hits.add(new Hit(badge,"zone",zone.zone().id(),zone.zone().name()+" · "+usage));
+            if(zone.spaceId()!=null){devicePin(g,zone.sensor().x,zone.sensor().y,"SNR-"+zone.spaceId(),true);
+                devicePin(g,zone.camera().x,zone.camera().y,"CAM-"+zone.spaceId(),false);}
+        }
+        for(var gate:autoOverview.gates.values()){
+            double x=gate.center().x,y=gate.center().y;DeviceSnapshot device=devices.get("BAR-"+gate.gate().id());
+            drawGate(g,x,y,device!=null&&device.open());
+            nameLines(g,gate.gate().name(),gate.name(),12,UiTheme.INK);
+            String direction=text("gate.type."+gate.gate().type().name().toLowerCase(java.util.Locale.ROOT));
+            centered(g,direction,x,y+87,11,UiTheme.MUTED,false);
+            String caption=gate.gate().name()+" · "+direction;
+            hits.add(new Hit(new Ellipse2D.Double(x-24,y-24,48,48),"gate",gate.gate().id(),caption));
+            hits.add(new Hit(gate.name(),"gate",gate.gate().id(),caption));
+            devicePin(g,gate.camera().x,gate.camera().y,"CAM-GATE-"+gate.gate().id(),false);
+        }
+    }
+
+    /** Paints measured names inside independent one/two-line content regions.
+     * 中文：把实测的一行或两行名称绘制在独立内容区域内。
+     */
+    private void nameLines(Graphics2D g,String name,Rectangle2D area,int size,Color color){
+        g.setFont(new Font(UiTheme.FONT_FAMILY,Font.BOLD,size));FontMetrics metrics=g.getFontMetrics();
+        List<String> lines=OverviewLayout.lines(name,metrics,(int)area.getWidth());
+        double lineHeight=metrics.getHeight(),top=area.getCenterY()-lines.size()*lineHeight/2;
+        for(int i=0;i<lines.size();i++)centered(g,lines.get(i),area.getCenterX(),top+metrics.getAscent()+i*lineHeight,size,color,true);
+    }
+
+    /** Draws a subtle relation, with a halo to distinguish crossings and a final hover overlay.
+     * 中文：用浅色连接线和交叉处描边区分服务关系，悬停高亮最后覆盖。
+     */
+    private void drawConnection(Graphics2D g,OverviewLayout.Connection connection,boolean highlighted){
+        Shape path=polyline(connection.points());g.setStroke(new BasicStroke(highlighted?6:4,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(247,250,254));g.draw(path);
+        g.setStroke(new BasicStroke(highlighted?2.5f:1.4f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setColor(highlighted?UiTheme.BLUE:new Color(174,195,217));g.draw(path);
+    }
+
+    /** Builds pixel-space polylines shared by roads and connections. 中文：构造道路与关联线使用的像素空间折线。 */
+    private Shape polyline(List<Point2D> points){
+        Path2D path=new Path2D.Double();if(points.isEmpty())return path;
+        path.moveTo(points.getFirst().getX(),points.getFirst().getY());
+        for(Point2D point:points.subList(1,points.size()))path.lineTo(point.getX(),point.getY());return path;
+    }
+
+    /** Paints one road layer, preserving the shared-clock traffic animation.
+     * 中文：绘制单层道路，保留由共享时钟驱动的交通虚线动画。
+     */
+    private void paintRoad(Graphics2D g,Shape path,int layer){
+        if(layer<2){g.setStroke(new BasicStroke(layer==0?40:30,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            g.setColor(layer==0?new Color(180,204,226):new Color(126,166,203));}
+        else{float phase=(float)(Math.floorMod(clock.now().toEpochMilli(),20000)/400.0);
+            g.setStroke(new BasicStroke(2,BasicStroke.CAP_BUTT,BasicStroke.JOIN_ROUND,1,new float[]{14,12},phase));g.setColor(Color.WHITE);}
+        g.draw(path);
+    }
+
     /** Connects automatically placed nodes with a readable access-road schematic. 中文：连接自动排列节点，生成清晰的出入道路示意。 */
     private List<List<Point>> automaticRoads(){
         List<List<Point>> roads=new ArrayList<>();roads.add(List.of(new Point(.07,.79),new Point(.93,.79)));
@@ -417,15 +528,27 @@ final class AirportMapPanel extends JPanel {
             if(state.level==Level.AISLE&&!space.aisleCode().equals(state.aisle))continue;
             String gateId=entry?trip.entryGateId():trip.exitGateId();MapNode gate=nodes.get("gate:"+gateId);if(gate==null)continue;
             int minutes=entry?trip.entryTravelMinutes():trip.exitTravelMinutes();
-            double progress=Math.min(.98,Math.max(0,Duration.between(trip.stageStartedAt(),clock.now()).toMillis()/(Math.max(1,minutes)*60000.0)));
+            long duration=trip.movementEndsAt()==null?Math.max(1,minutes)*60000L:
+                    Math.max(1,Duration.between(trip.stageStartedAt(),trip.movementEndsAt()).toMillis());
+            double progress=Math.min(1,Math.max(0,Duration.between(trip.stageStartedAt(),clock.now()).toMillis()/(double)duration));
             List<Point2D> path=new ArrayList<>();
-            if(state.level==Level.OVERVIEW){Rectangle2D zone=worldShape(nodes.get("zone:"+space.zoneId())).getBounds2D();double roadY=527;
+            if(state.level==Level.OVERVIEW&&autoOverview!=null){path.addAll(autoOverview.route(gateId,space.zoneId()));}
+            else if(state.level==Level.OVERVIEW){Rectangle2D zone=worldShape(nodes.get("zone:"+space.zoneId())).getBounds2D();double roadY=527;
                 path.add(new Point2D.Double(gate.label().x()*1200,gate.label().y()*650));path.add(new Point2D.Double(gate.label().x()*1200,roadY));
                 path.add(new Point2D.Double(zone.getCenterX(),roadY));path.add(new Point2D.Double(zone.getCenterX(),zone.getMaxY()-4));
             }else if(state.level==Level.ZONE){path.add(new Point2D.Double(600,610));path.add(new Point2D.Double(600,180));}
             else{path.add(new Point2D.Double(130,342));path.add(new Point2D.Double(1070,342));}
             if(!entry)java.util.Collections.reverse(path);
-            double[] pose=interpolate(path,progress);car(g,pose[0],pose[1],state.level==Level.OVERVIEW?.77:1.1,entry?UiTheme.AMBER:UiTheme.BLUE,pose[2]+Math.PI/2);
+            double[] pose=interpolate(path,progress);
+            boolean waiting=trip.waitReason()!=ScenarioSimulator.TravelWaitReason.NONE;
+            car(g,pose[0],pose[1],state.level==Level.OVERVIEW?.77:1.1,waiting?UiTheme.RED:entry?UiTheme.AMBER:UiTheme.BLUE,pose[2]+Math.PI/2);
+            // Only blocked cars add a hit region; moving cars must not intercept gate/device clicks.
+            // 中文：仅受阻车辆增加命中区，行驶车辆不拦截原有闸口或设备点击。
+            if(waiting){
+                String caption=trip.plate()+" · "+text("vehicle.wait."+trip.waitReason().name().toLowerCase(java.util.Locale.ROOT));
+                hits.add(new Hit(new Rectangle2D.Double(pose[0]-18,pose[1]-18,36,36),"zone",space.zoneId(),caption));
+                centered(g,"!",pose[0],pose[1]+5,13,Color.WHITE,true);
+            }
             if(++drawn>=24)break;
         }
     }

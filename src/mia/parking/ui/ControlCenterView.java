@@ -157,8 +157,10 @@ public final class ControlCenterView extends JPanel {
     private final AirportLayout airport;
     private StatisticsPanel statisticsPanel;
     private OperationsTable occupancyTable;
-    private OperationsTable feesTable;
-    private OperationsTable membersTable;
+    private SettlementPanel settlementPanel;
+    private MembershipPanel membershipPanel;
+    private SettlementPanel.State settlementDraft;
+    private MembershipPanel.State membershipDraft;
     private RecoveryPanel recoveryPanel;
     private int refreshCount;
     private SimulationSettings simulationDraft;
@@ -198,6 +200,8 @@ public final class ControlCenterView extends JPanel {
      * 中文：按当前语言重新构建控制中心界面。
      */
     private void rebuildInterface() {
+        if (settlementPanel != null) { settlementDraft = settlementPanel.state(); settlementPanel.disposePage(); }
+        if (membershipPanel != null) { membershipDraft = membershipPanel.state(); membershipPanel.disposePage(); }
         java.awt.Point position = contentScroll == null ? new java.awt.Point() : contentScroll.getViewport().getViewPosition();
         StatisticsPanel.State query = statisticsPanel == null ? null : statisticsPanel.state();
         removeAll();
@@ -267,7 +271,7 @@ public final class ControlCenterView extends JPanel {
         left.add(brand);
 
         JLabel statusDot = label("●", 11, UiTheme.GREEN, true);
-        JLabel status = label(text("status.demo"), 11, UiTheme.MUTED, false);
+        JLabel status = label(service.isPersistent() ? bilingual("MySQL 模式 · 历史记录已接入", "MySQL · Persistent history connected") : text("status.demo"), 11, UiTheme.MUTED, false);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
         right.setOpaque(false);
         right.add(statusDot);
@@ -392,6 +396,8 @@ public final class ControlCenterView extends JPanel {
     /** Refreshes live data before navigating to a connected console page. 中文：进入已接入页面前刷新业务快照。 */
     private void openModule(String moduleId) {
         selectedModuleId = moduleId;
+        if ("fees".equals(moduleId)) { settlementPanel.refreshData(); showModule(moduleId); return; }
+        if ("users".equals(moduleId)) { membershipPanel.refreshData(); showModule(moduleId); return; }
         if ("logs".equals(moduleId)) { statisticsPanel.refreshData(); showModule(moduleId); return; }
         if (List.of("dashboard", "spaces", "devices", "simulation", "security", "vehicles", "logs").contains(moduleId)) {
             refreshPage(moduleId);
@@ -404,6 +410,8 @@ public final class ControlCenterView extends JPanel {
      * 中文：刷新业务快照并重建仪表盘页面。
      */
     private void refreshLivePage() {
+        // Background business operations may own the core lock; never wait for them on the EDT.
+        if (settlementPanel != null && settlementPanel.busy || membershipPanel != null && membershipPanel.busy) return;
         snapshot = service.getDashboardSnapshot();
         List<ScenarioSimulator.VehicleTrip> trips = simulator.activeTrips();
         List<ParkingSession> sessions=service.getActiveSessions();
@@ -449,8 +457,8 @@ public final class ControlCenterView extends JPanel {
             }
             case "devices" -> devicesPanel.refresh();
             case "logs" -> { if (++refreshCount % 10 == 0) statisticsPanel.refreshData(); }
-            case "fees" -> { if (++refreshCount % 10 == 0) updateFeesTable(); }
-            case "users" -> { if (++refreshCount % 10 == 0) updateMembersTable(); }
+            case "fees" -> { if (++refreshCount % 10 == 0) settlementPanel.refreshData(); }
+            case "users" -> { if (++refreshCount % 10 == 0) membershipPanel.refreshData(); }
             case "backup" -> { if (recoveryPanel != null) recoveryPanel.refreshStatus(); }
             default -> { }
         }
@@ -552,7 +560,7 @@ public final class ControlCenterView extends JPanel {
             choices.setRenderer((list,item,index,selected,focus)->new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(list,anomalyText(item),index,selected,focus));
             if(javax.swing.JOptionPane.showConfirmDialog(this,choices,text("dashboard.inject"),javax.swing.JOptionPane.OK_CANCEL_OPTION)==javax.swing.JOptionPane.OK_OPTION)
                 simulator.startScenario((SimulationSettings.Anomaly)choices.getSelectedItem());refreshPage("dashboard");});controls.add(inject);
-        JComboBox<Integer> rate=new JComboBox<>(new Integer[]{1,4,12});rate.setSelectedItem(simulator.settings().timeMultiplier());
+        JComboBox<Integer> rate=simulationSpeedSelector(simulator.settings().timeMultiplier());
         rate.setToolTipText(text("sim.time"));rate.addActionListener(event->{var current=simulator.settings();simulator.configure(new SimulationSettings(current.maxConcurrentVehicles(),current.arrivalIntervalSeconds(),
                 current.parkingDurationMinutes(),current.travelDurationMinutes(),(Integer)rate.getSelectedItem(),current.zoneWeights(),current.anomalyPercent(),current.anomaly()));});controls.add(rate);
         JPanel bottom=new JPanel(new BorderLayout());bottom.setOpaque(false);bottom.add(scene,BorderLayout.NORTH);bottom.add(controls,BorderLayout.CENTER);
@@ -776,7 +784,9 @@ public final class ControlCenterView extends JPanel {
                 javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.INFORMATION_MESSAGE,
                 null, actions, actions[0]);
         if (space.status() == ParkingSpaceStatus.DISABLED && chosen == 0) {
-            if (!devices.selfTest("CAM-" + space.id()) || !devices.selfTest("SNR-" + space.id())) {
+            boolean cameraHealthy=service.selfTestDevice("CAM-" + space.id());
+            boolean sensorHealthy=service.selfTestDevice("SNR-" + space.id());
+            if (!cameraHealthy || !sensorHealthy) {
                 javax.swing.JOptionPane.showMessageDialog(this, text("device.recoverFirst"));
                 return;
             }
@@ -817,8 +827,8 @@ public final class ControlCenterView extends JPanel {
                 +text("device.event."+device.lastEvent().toLowerCase(java.util.Locale.ROOT))+" · "+formatTime(device.lastEventAt());
         Object[] actions={text("device.action.selfTest"),text("device.action.restart"),text("action.close")};
         int choice=javax.swing.JOptionPane.showOptionDialog(this,detail,id,javax.swing.JOptionPane.DEFAULT_OPTION,javax.swing.JOptionPane.INFORMATION_MESSAGE,null,actions,actions[2]);
-        if(choice==0)javax.swing.JOptionPane.showMessageDialog(this,text(devices.selfTest(id)?"device.test.pass":"device.test.fail"));
-        if(choice==1){devices.restartDevice(id);javax.swing.JOptionPane.showMessageDialog(this,text("device.test.pass"));}
+        if(choice==0)javax.swing.JOptionPane.showMessageDialog(this,text(service.selfTestDevice(id)?"device.test.pass":"device.test.fail"));
+        if(choice==1){devices.restartDevice(id);service.selfTestDevice(id);javax.swing.JOptionPane.showMessageDialog(this,text("device.test.pass"));}
         refreshLivePage();
     }
     /** Displays configured destination relationships. 中文：显示配置的目的地服务关系。 */
@@ -869,8 +879,7 @@ public final class ControlCenterView extends JPanel {
         Map<String,JSpinner> zoneWeights=new java.util.LinkedHashMap<>();
         airport.zones().forEach(zone->zoneWeights.put(zone.id(),spinner(settings.zoneWeights().getOrDefault(zone.id(),0),0,100,1)));
         JSpinner anomalyRate = spinner(settings.anomalyPercent(), 0, 100, 5);
-        JComboBox<Integer> multiplier = new JComboBox<>(new Integer[]{1, 4, 12});
-        multiplier.setSelectedItem(settings.timeMultiplier());
+        JComboBox<Integer> multiplier = simulationSpeedSelector(settings.timeMultiplier());
         JComboBox<SimulationSettings.Anomaly> anomaly = new JComboBox<>(SimulationSettings.Anomaly.values());
         anomaly.setRenderer((list, item, index, selected, focus) ->
                 new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(
@@ -930,6 +939,10 @@ public final class ControlCenterView extends JPanel {
         controls.add(simulationStatusLabel);
         fitHeight(controls);
         page.add(controls);
+        javax.swing.JCheckBox monthlyDebit = new javax.swing.JCheckBox(language == UiLanguage.CHINESE ? "员工月结模拟扣款成功（取消则失败）" : "Approve simulated employee monthly debit (unchecked: decline)", devices.monthlyDebitApproved());
+        monthlyDebit.setName("simulation.monthlyDebit"); monthlyDebit.setOpaque(false);
+        monthlyDebit.addActionListener(event -> devices.setMonthlyDebitApproved(monthlyDebit.isSelected()));
+        page.add(monthlyDebit);
         page.add(Box.createVerticalStrut(14));
         simulationActivityPanel = buildSimulationActivity();
         page.add(simulationActivityPanel);
@@ -961,6 +974,32 @@ public final class ControlCenterView extends JPanel {
         return page;
     }
 
+    /** Creates a localized speed selector while keeping integer multipliers as model values.
+     * 中文：创建本地化倍速选择器，同时保留整数倍率作为模型值。
+     */
+    private JComboBox<Integer> simulationSpeedSelector(int selectedMultiplier) {
+        JComboBox<Integer> selector = new JComboBox<>(new Integer[]{1, 4, 12});
+        selector.setRenderer((list, item, index, selected, focus) ->
+                new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(
+                        list, simulationSpeedText(item), index, selected, focus));
+        selector.setPrototypeDisplayValue(12);
+        selector.setSelectedItem(selectedMultiplier);
+        return selector;
+    }
+
+    /** Returns the localized label for a supported simulation multiplier.
+     * 中文：返回支持的仿真倍率对应的本地化说明。
+     */
+    private String simulationSpeedText(Integer multiplier) {
+        if (multiplier == null) return "";
+        return text(switch (multiplier) {
+            case 1 -> "sim.speed.realtime";
+            case 4 -> "sim.speed.accelerated";
+            case 12 -> "sim.speed.fastForward";
+            default -> multiplier + "×";
+        });
+    }
+
     /** Shows live scenario trips and their selected target zone. 中文：展示演练期间的活动车辆和分区目标。 */
     private JPanel buildSimulationActivity() {
         JPanel panel = panelColumn();
@@ -982,7 +1021,7 @@ public final class ControlCenterView extends JPanel {
                 rows.add(label(trip.actualSpaceId() == null ? trip.assignedSpaceId() : trip.actualSpaceId(),
                         11, UiTheme.INK, true));
                 rows.add(label(scenarioTravelInfo(trip), 11, UiTheme.MUTED, false));
-                rows.add(label(vehicleStageText(trip.stage()), 11, UiTheme.MUTED, false));
+                rows.add(label(vehicleTripState(trip), 11, UiTheme.MUTED, false));
                 rows.add(label(vehicleFlightInfo(trip), 11, UiTheme.MUTED, false));
             }
             panel.add(rows);
@@ -1197,7 +1236,14 @@ public final class ControlCenterView extends JPanel {
                 statisticsPanel = new StatisticsPanel(service, clock, language, state);
                 yield statisticsPanel;
             }
-            case "fees", "users" -> buildRecordsPage(module);
+            case "fees" -> {
+                settlementPanel = new SettlementPanel(service, devices, clock, simulator, language, settlementDraft);
+                yield settlementPanel;
+            }
+            case "users" -> {
+                membershipPanel = new MembershipPanel(service, clock, language, membershipDraft);
+                yield membershipPanel;
+            }
             default -> throw new IllegalArgumentException("Unknown module " + module.id());
         };
     }
@@ -1343,7 +1389,7 @@ public final class ControlCenterView extends JPanel {
             @Override public boolean isCellEditable(int row,int col){return false;}
         };
         for(ParkingSession session:sessions){var trip=trips.stream().filter(t->t.sessionId().equals(session.id())).findFirst().orElse(null);
-            String phase=trip==null?text(session.parkedAt()==null?"vehicle.state.assigned":session.leftSpaceAt()==null?"vehicle.state.parked":"vehicle.state.departing"):vehicleStageText(trip.stage());
+            String phase=trip==null?text(session.parkedAt()==null?"vehicle.state.assigned":session.leftSpaceAt()==null?"vehicle.state.parked":"vehicle.state.departing"):vehicleTripState(trip);
             model.addRow(new Object[]{session.entry().plate(),text("vehicle.category."+session.entry().userCategory().name().toLowerCase(java.util.Locale.ROOT)),
                     displayBusinessValue(session.entry().flightNumber())+" · "+terminalName(session.entry().terminalId()),session.assignedSpaceId(),displayBusinessValue(session.actualSpaceId()),phase,formatTime(session.enteredAt())});
         }
@@ -1363,6 +1409,12 @@ public final class ControlCenterView extends JPanel {
         details.addActionListener(e->{int row=table.getSelectedRow();if(row>=0)javax.swing.JOptionPane.showMessageDialog(this,sessionDetails(sessions.get(row)),sessions.get(row).entry().plate(),javax.swing.JOptionPane.INFORMATION_MESSAGE);});
         advance.addActionListener(e->{int row=table.getSelectedRow();if(row>=0)trips.stream().filter(t->t.sessionId().equals(sessions.get(row).id())).findFirst().ifPresent(this::advanceVehicle);});
         actions.add(details);actions.add(correct);actions.add(advance);panel.add(actions);if(!sessions.isEmpty())table.setRowSelectionInterval(0,0);fitHeight(panel);return panel;
+    }
+
+    /** Shows the actual device wait alongside the trip stage. 中文：在流程阶段旁显示实际设备等待原因。 */
+    private String vehicleTripState(ScenarioSimulator.VehicleTrip trip) {
+        return trip.waitReason()==ScenarioSimulator.TravelWaitReason.NONE?vehicleStageText(trip.stage()):
+                text("vehicle.wait."+trip.waitReason().name().toLowerCase(java.util.Locale.ROOT));
     }
 
     private String vehicleFlightInfo(ScenarioSimulator.VehicleTrip trip) {
@@ -1411,7 +1463,7 @@ public final class ControlCenterView extends JPanel {
                             text("nav.vehicles"), javax.swing.JOptionPane.WARNING_MESSAGE);
                 } else {
                     javax.swing.JOptionPane.showMessageDialog(this,
-                            text("vehicle.payment.receipt").formatted(result.parkingFee(), result.fine(), result.total()),
+                            (result.paid()?"":(language==UiLanguage.CHINESE?"已放行、待月结\n":"Exit authorized; monthly debit pending\n"))+text("vehicle.payment.receipt").formatted(result.parkingFee(), result.fine(), result.total()),
                             text("nav.vehicles"), javax.swing.JOptionPane.INFORMATION_MESSAGE);
                 }
             }
@@ -1963,27 +2015,10 @@ public final class ControlCenterView extends JPanel {
     }
 
     /** Releases the Swing timer when replacing or closing this view. 中文：替换或关闭界面时释放定时器。 */
-    public void stop() { liveTimer.stop();animationTimer.stop();((CardHost)pages).stopTransition(); }
-
-    private JPanel buildRecordsPage(Module module) {
-        JPanel page = pageContainer();
-        page.setLayout(new BoxLayout(page, BoxLayout.Y_AXIS));
-        page.add(buildPageHeading(module));
-        page.add(Box.createVerticalStrut(16));
-        if (module.id().equals("fees")) {
-            feesTable = new OperationsTable(bilingual("车牌", "Plate"), bilingual("时间", "Time"),
-                    bilingual("结算方式", "Method"), bilingual("停车费", "Parking Fee"),
-                    bilingual("罚款", "Fine"), bilingual("合计", "Total"), bilingual("放行", "Gate Allowed"));
-            updateFeesTable();
-            page.add(feesTable);
-        } else {
-            membersTable = new OperationsTable(bilingual("会员编号", "Membership ID"), bilingual("类别", "Category"),
-                    bilingual("生效时间", "Valid From"), bilingual("到期时间", "Valid Until"),
-                    bilingual("状态", "Status"));
-            updateMembersTable();
-            page.add(membersTable);
-        }
-        return page;
+    public void stop() {
+        liveTimer.stop(); animationTimer.stop(); ((CardHost)pages).stopTransition();
+        if (settlementPanel != null) settlementPanel.disposePage();
+        if (membershipPanel != null) membershipPanel.disposePage();
     }
 
     private void updateOccupancyTable() {
@@ -2004,25 +2039,6 @@ public final class ControlCenterView extends JPanel {
                             String.format(java.util.Locale.ROOT, "%.1f%%", 100.0 * used / spaces.size())};
                 }).toList();
         occupancyTable.update(rows, bilingual("暂无车位", "No parking spaces"));
-    }
-
-    private void updateFeesTable() {
-        feesTable.update(service.getRecentSettlements(100).stream().map(record -> {
-            var result = record.result();
-            return new Object[]{record.plate(), record.recordedAt(), record.method(),
-                    result.parkingFee(), result.fine(), result.total(),
-                    text(result.gateAllowed() ? "common.yes" : "common.no")};
-        }).toList(), bilingual("暂无结算记录", "No settlement records"));
-    }
-
-    private void updateMembersTable() {
-        var now = clock.now();
-        membersTable.update(service.getMemberships().stream().map(member -> new Object[]{
-                member.id(), text("vehicle.category." + member.category().name().toLowerCase(java.util.Locale.ROOT)),
-                member.from(), member.until() == null ? "—" : member.until(),
-                member.activeAt(now) ? bilingual("有效", "Active")
-                        : now.isBefore(member.from()) ? bilingual("未生效", "Scheduled") : bilingual("已过期", "Expired")
-        }).toList(), bilingual("暂无会员资料", "No memberships"));
     }
 
     private String bilingual(String chinese, String english) {

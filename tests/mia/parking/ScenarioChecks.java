@@ -55,6 +55,7 @@ public final class ScenarioChecks {
         weightedTraffic();
         simultaneousEntries();
         checks += AirportChecks.run();
+        checks += TravelFlowChecks.run();
         mia.parking.ui.ViewChecks.run();
         System.out.println("PASS: " + checks + " behavioural assertions; Swing view checks and PNG renders passed.");
     }

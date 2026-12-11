@@ -4,6 +4,7 @@ package mia.parking.core;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import mia.parking.core.domain.BillingQuote;
 import mia.parking.core.domain.Incident;
 import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.SettlementResult;
@@ -13,13 +14,19 @@ import mia.parking.core.port.SettlementPolicy;
  * 中文：保留原有每小时 10 的联调用替身；正式费率、优惠与罚款由 B 实现。
  */
 public final class DemoSettlementPolicy implements SettlementPolicy {
+    @Override public BillingQuote quote(ParkingSession session, List<Incident> incidents, Instant now) {
+        long seconds = session.parkingDurationUntil(now).getSeconds();
+        BigDecimal fee = BigDecimal.valueOf(Math.max(1, (seconds + 3599) / 3600)).multiply(BigDecimal.TEN);
+        return new BillingQuote(session.id(), session.parkingDurationUntil(now), fee,
+                BigDecimal.ZERO, fee, session.leftSpaceAt() == null);
+    }
+
     /** Provides the existing development fee so the C-module exit flow remains runnable.
      * 中文：提供原有演示费用，使 C 模块离场流程可以继续联调。
      */
     @Override public SettlementResult settle(ParkingSession session, List<Incident> incidents,
                                                String paymentMethod, Instant now) {
-        long seconds = session.parkingDurationUntil(now).getSeconds();
-        BigDecimal fee = BigDecimal.valueOf(Math.max(1, (seconds + 3599) / 3600)).multiply(BigDecimal.TEN);
-        return new SettlementResult(session.id(), fee, BigDecimal.ZERO, fee, true, true);
+        var price = quote(session, incidents, now);
+        return new SettlementResult(session.id(), price.parkingFee(), price.fine(), price.total(), true, true);
     }
 }

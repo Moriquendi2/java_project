@@ -21,6 +21,8 @@ public final class CacheBackupTask implements AutoCloseable {
     public CacheBackupTask(ParkingControlService service, Duration interval) {
         if (interval.isNegative() || interval.isZero()) throw new IllegalArgumentException("Backup interval must be positive.");
         worker.scheduleWithFixedDelay(() -> {
+            try { service.processEmployeeMonthlyBills(); }
+            catch (RuntimeException failure) { Logger.getLogger(CacheBackupTask.class.getName()).log(Level.SEVERE,"Monthly collection failed",failure); }
             try { service.checkTimeouts(); service.saveSnapshot(); }
             catch (RuntimeException failure) { Logger.getLogger(CacheBackupTask.class.getName())
                     .log(Level.SEVERE, "Parking checkpoint failed", failure); }

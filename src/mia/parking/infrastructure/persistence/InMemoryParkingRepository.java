@@ -1,22 +1,27 @@
 /* Team 7: Hao Yang, Zexuan Li, Haolin Chen. */
 package mia.parking.infrastructure.persistence;
 
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import mia.parking.core.domain.Incident;
 import mia.parking.core.domain.FlightInfo;
+import mia.parking.core.domain.EmployeeMonthlyBill;
+import mia.parking.core.domain.Incident;
+import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.MembershipCharge;
 import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.ParkingSpace;
 import mia.parking.core.domain.ParkingStateSnapshot;
 import mia.parking.core.domain.ParkingStatistics;
-import mia.parking.core.domain.SettlementResult;
 import mia.parking.core.domain.SettlementRecord;
-import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.SettlementResult;
+import mia.parking.core.domain.UserCategory;
 import mia.parking.core.port.ParkingRepository;
 
 /** Sample-data repository used for development without a MySQL server.
@@ -28,6 +33,8 @@ public final class InMemoryParkingRepository implements ParkingRepository {
     private final List<Incident> incidents = new ArrayList<>();
     private final List<SettlementRecord> settlements = new ArrayList<>();
     private List<Membership> memberships = List.of();
+    private final Map<String, MembershipCharge> monthlyCharges = new LinkedHashMap<>();
+    private final Map<String,EmployeeMonthlyBill> employeeBills=new LinkedHashMap<>();
     private final Map<String, FlightInfo> flights = new LinkedHashMap<>();
     private final mia.parking.core.port.Clock clock;
     private final mia.parking.core.domain.AirportLayout layout;
@@ -53,6 +60,26 @@ public final class InMemoryParkingRepository implements ParkingRepository {
         this.layout = java.util.Objects.requireNonNull(layout);
         this.clock = java.util.Objects.requireNonNull(clock);
         initialSpaces.forEach(space -> spaces.put(space.id(), space));
+    }
+
+    @Override public synchronized void createMembership(Membership member) {
+        if (memberships.stream().anyMatch(m -> m.id().equals(member.id()))) throw new IllegalArgumentException("Membership already exists.");
+        var updated = new ArrayList<>(memberships); updated.add(member); memberships = List.copyOf(updated);
+    }
+    @Override public synchronized void updateMembership(Membership member) {
+        if (memberships.stream().noneMatch(m -> m.id().equals(member.id()))) throw new IllegalArgumentException("Membership not found.");
+        memberships = memberships.stream().map(m -> m.id().equals(member.id()) ? member : m).toList();
+    }
+    @Override public synchronized List<MembershipCharge> loadMembershipCharges(String id) {
+        return monthlyCharges.values().stream().filter(c -> id == null || c.membershipId().equals(id)).toList();
+    }
+    @Override public synchronized void saveAdmission(ParkingSession session, List<ParkingSpace> spaces, BigDecimal monthlyFee) {
+        saveTransition(session, spaces, List.of());
+        if (session.entry().userCategory() == UserCategory.PROFESSIONAL_TRANSPORT) {
+            var month = session.enteredAt().atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
+            String id = session.entry().subscriptionId();
+            monthlyCharges.putIfAbsent(id + ":" + month, new MembershipCharge(id, month, monthlyFee, "PAID", session.enteredAt()));
+        }
     }
 
     /** Returns this repository's immutable reference data. 中文：返回仓库的不可变基础资料。 */
@@ -136,13 +163,42 @@ public final class InMemoryParkingRepository implements ParkingRepository {
 
     @Override public synchronized void saveSettlementAttempt(SettlementResult settlement, String method, Instant at) {
         ParkingSession session = sessions.get(settlement.sessionId());
-        settlements.add(new SettlementRecord(session == null ? null : session.entry().plate(), method, at, settlement));
+        settlements.add(new SettlementRecord(session == null ? null : session.entry().plate(), session == null ? UserCategory.OCCASIONAL : session.entry().userCategory(), method, at, settlement));
     }
 
     @Override public synchronized void saveExit(ParkingSession session, SettlementResult result, String gate,
                                                  String method, List<ParkingSpace> spaces, List<Incident> incidents) {
+        if(sessions.get(session.id())!=null&&sessions.get(session.id()).exitedAt()!=null)return;
+        if(result.gateAllowed()&&!result.paid()&&session.entry().userCategory()==UserCategory.AIRPORT_EMPLOYEE){
+            var month=session.exitedAt().atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
+            String key=session.entry().subscriptionId()+"@"+month;
+            var old=employeeBills.get(key);var items=new ArrayList<EmployeeMonthlyBill.Item>(old==null?List.of():old.items());
+            items.add(new EmployeeMonthlyBill.Item(session.id(),session.entry().plate(),result.parkingFee(),result.fine(),session.exitedAt()));
+            employeeBills.put(key,new EmployeeMonthlyBill(session.entry().subscriptionId(),month,items,EmployeeMonthlyBill.Status.OPEN,null,null,null));
+        }
         saveSettlementAttempt(result, method, session.exitedAt());
         saveTransition(session, spaces, incidents);
+    }
+
+    /** Reads the immutable employee ledger. 中文：读取不可变员工月结台账。 */
+    @Override public synchronized List<EmployeeMonthlyBill> loadEmployeeBills(){return List.copyOf(employeeBills.values());}
+
+    /** Serializes bill collection, preserving paid bills and updating deferred receipts.
+     * 中文：串行扣取月账单，保留已付状态并更新挂账收据。
+     */
+    @Override public synchronized EmployeeMonthlyBill collectEmployeeBill(String member,java.time.LocalDate month,Instant at,
+            java.util.function.Predicate<EmployeeMonthlyBill> debit){
+        String key=member+"@"+month;var bill=employeeBills.get(key);
+        if(bill==null)throw new IllegalArgumentException("Unknown monthly bill.");
+        if(bill.status()==EmployeeMonthlyBill.Status.PAID)return bill;
+        boolean paid=debit.test(bill);
+        var changed=new EmployeeMonthlyBill(member,month,bill.items(),paid?EmployeeMonthlyBill.Status.PAID:EmployeeMonthlyBill.Status.FAILED,
+                at,paid?at:null,paid?null:"DEBIT_DECLINED");employeeBills.put(key,changed);
+        if(paid){var ids=bill.items().stream().map(EmployeeMonthlyBill.Item::sessionId).collect(java.util.stream.Collectors.toSet());
+            settlements.replaceAll(record->{var result=record.result();return ids.contains(result.sessionId())&&result.gateAllowed()
+                    ?new SettlementRecord(record.plate(),record.category(),record.method(),record.recordedAt(),
+                        new SettlementResult(result.sessionId(),result.parkingFee(),result.fine(),result.total(),true,true)):record;});}
+        return changed;
     }
 
     @Override public synchronized List<SettlementRecord> loadSettlements(int limit) {
@@ -160,6 +216,7 @@ public final class InMemoryParkingRepository implements ParkingRepository {
      */
     @Override
     public synchronized void restoreState(ParkingStateSnapshot snapshot) {
+        employeeBills.clear();snapshot.employeeBills().forEach(bill->employeeBills.put(bill.id(),bill));
         spaces.clear();
         snapshot.spaces().forEach(space -> spaces.put(space.id(), space));
         // Completed database/history records are not part of the running cache being replaced.

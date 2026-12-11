@@ -24,7 +24,7 @@ public final class MembershipBillingChecks {
     private MembershipBillingChecks() { }
     /** Runs business scenarios independently from a database. 中文：独立于数据库运行业务场景。 */
     public static void main(String[] args) {
-        membershipEdits(); paymentAttempts(); monthlyLedger();
+        membershipEdits(); paymentAttempts(); monthlyLedger(); missingMonthlyRate(); restoredPlateCase();
         System.out.println("PASS: " + checks + " membership, quote, payment and monthly-ledger assertions");
     }
     /** Wires the same official policy as the application. 中文：装配与应用相同的正式策略。 */
@@ -70,6 +70,11 @@ public final class MembershipBillingChecks {
         var f = new Fixture();
         Membership member = new Membership("TEST-SUB", UserCategory.SUBSCRIBER, START.minusSeconds(60), START.plus(Duration.ofDays(3)), true);
         f.service.createMembership(member);
+        require(!f.service.isPersistent(), "offline storage is reported correctly");
+        money(f.service.getTransportMonthlyFee(), "300");
+        rejected(() -> f.service.getBillingQuote("missing"), "unknown quote session");
+        rejected(() -> f.service.getSettlements(START, START), "empty history interval");
+        rejected(() -> f.service.updateMembership(new Membership("MISSING", UserCategory.SUBSCRIBER, START, null)), "unknown membership update");
         rejected(() -> f.service.createMembership(member), "duplicate ID");
         rejected(() -> new Membership("BAD", UserCategory.OCCASIONAL, START, null, true), "occasional is not membership");
         rejected(() -> new Membership("BAD", UserCategory.SUBSCRIBER, START, START, true), "invalid date interval");
@@ -98,6 +103,9 @@ public final class MembershipBillingChecks {
     private static void paymentAttempts() {
         var f = new Fixture(); var visit = f.park("PAYMENT", UserCategory.OCCASIONAL, null);
         f.clock.advance(Duration.ofMinutes(90)); f.depart(visit);
+        var fixed = f.service.getBillingQuote(visit.id());
+        f.clock.advance(Duration.ofMinutes(30));
+        require(f.service.getBillingQuote(visit.id()).equals(fixed), "departure freezes the complete quote");
         require(!f.exit(visit, "CASH").gateAllowed() && f.gateway.calls == 0, "cash rejected before capture");
         f.gateway.approve = false; require(!f.exit(visit, "CARD").gateAllowed(), "payment failure retained");
         require(f.service.getActiveSessions().size() == 1 && f.gateway.calls == 1, "one failed capture, visit stays active");
@@ -121,6 +129,27 @@ public final class MembershipBillingChecks {
         money(f.service.getMembershipCharges("PASS").getFirst().amount(), "300");
         f.clock.advance(Duration.ofDays(31)); var next = f.park("PASS-NEXT", UserCategory.PROFESSIONAL_TRANSPORT, "PASS");
         f.service.getBillingQuote(next.id()); require(f.service.getMembershipCharges("PASS").size() == 2, "new UTC month charged once; quote adds nothing");
+    }
+    private static void restoredPlateCase() {
+        var f = new Fixture();
+        var visit = f.park("RESTORED-CASE", UserCategory.OCCASIONAL, null);
+        // Old device snapshots may retain the original recognition's lowercase spelling.
+        f.hardware.reportSpaceStatus(new DeviceSpaceStatus(visit.actualSpaceId(), true, true, "restored-case"));
+        f.clock.advance(Duration.ofMinutes(1));
+        f.depart(visit);
+        require(f.service.getActiveSessions().getFirst().leftSpaceAt() != null, "restored lowercase device plate can depart");
+    }
+    private static void missingMonthlyRate() {
+        var clock = new SimulationClock(START);
+        var repository = new InMemoryParkingRepository(DemoAirports.mia(), clock);
+        var devices = new SimulatedDeviceGateway(); devices.configure(DemoAirports.mia(), clock);
+        var tariff = new TariffSettlementPolicy(List.of(
+                new TariffSettlementPolicy.Tier(TariffSettlementPolicy.Unit.HOUR, 24, new BigDecimal("10")),
+                new TariffSettlementPolicy.Tier(TariffSettlementPolicy.Unit.DAY, 3, new BigDecimal("20")),
+                new TariffSettlementPolicy.Tier(TariffSettlementPolicy.Unit.WEEK, 1, new BigDecimal("30"))), BigDecimal.ZERO, (entry, at) -> true);
+        var service = new DefaultParkingControlService(repository, new InMemorySnapshotStore(), clock, devices, tariff);
+        rejected(() -> service.createMembership(new Membership("NO-RATE", UserCategory.PROFESSIONAL_TRANSPORT, START, null)), "transport membership requires configured monthly fee");
+        require(service.getMemberships().isEmpty(), "invalid transport pass never saved");
     }
     /** Observes the device boundary without changing the simulator. 中文：在设备边界统计真实调用，不修改模拟器。 */
     private static final class CountingGateway implements DeviceGateway {

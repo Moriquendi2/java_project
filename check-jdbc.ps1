@@ -12,6 +12,10 @@ if ($LASTEXITCODE -ne 0) { throw 'JDBC check compilation failed.' }
 $classPath = $output + ';' + (Join-Path $PSScriptRoot 'files\lib\mysql-connector-j-9.7.0.jar')
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    & java '-Djava.awt.headless=true' -cp $classPath mia.parking.MonthlyRecoveryChecks $config
+    if ($LASTEXITCODE -ne 0) { throw 'MySQL employee monthly and device crash checks failed.' }
     & java '-Djava.awt.headless=true' -cp $classPath mia.parking.infrastructure.persistence.JdbcBusinessChecks $config
     if ($LASTEXITCODE -ne 0) { throw 'MySQL business checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $classPath mia.parking.ui.BusinessIntegrationChecks $config
+    if ($LASTEXITCODE -ne 0) { throw 'MySQL main business navigation checks failed.' }
 } finally { Pop-Location }

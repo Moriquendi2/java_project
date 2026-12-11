@@ -69,7 +69,7 @@ public final class SiteLayoutImporter {
         BigDecimal monthlyFee = site.passes().stream().findFirst()
                 .map(AirportXml.Pass::monthlyAmount).orElse(BigDecimal.ZERO);
         return new TariffSettlementPolicy(site.rates(), monthlyFee,
-                (entry, at) -> memberships.stream().anyMatch(member -> member.id().equals(entry.subscriptionId())
+                (entry, at) -> (repository == null ? memberships : repository.loadMemberships()).stream().anyMatch(member -> member.id().equals(entry.subscriptionId())
                         && member.category() == entry.userCategory() && member.activeAt(at)));
     }
 

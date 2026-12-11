@@ -53,15 +53,22 @@ public final class JdbcBusinessChecks {
         require(reopened.findSessionById(visit.id()).orElseThrow().exitedAt() != null, "visit exit persisted");
         String passId = "PASS-" + suffix;
         service.createMembership(new Membership(passId, UserCategory.PROFESSIONAL_TRANSPORT, member.validFrom(), null, true));
-        for (int i = 0; i < 2; i++) {
+        boolean transportSupported=layout.spaces().stream().anyMatch(s->s.category()==ParkingSpaceCategory.COMMERCIAL||s.category()==ParkingSpaceCategory.PROFESSIONAL_TRANSPORT);
+        for (int i = 0; transportSupported && i < 2; i++) {
             var transport = park(service, hardware, layout, "JDBC-PASS-" + suffix + "-" + i, UserCategory.PROFESSIONAL_TRANSPORT, passId);
             service.getBillingQuote(transport.id()); clock.advance(Duration.ofMinutes(1)); hardwareDeparture(service, hardware, transport);
             String gate = layout.gatesFor(transport.actualSpaceId(), false).getFirst().id();
             require(service.handleExit(new ExitRequest(transport.entry().plate(), gate, "AUTO")).gateAllowed(), "transport exit");
         }
-        require(service.getMembershipCharges(passId).size() == 1, "monthly ledger unique in MySQL");
+        if(transportSupported) require(service.getMembershipCharges(passId).size() == 1, "monthly ledger unique in MySQL");
+        else {
+            // Regional intentionally defines no commercial spaces. 中文：Regional 配置明确不提供商用车位。
+            String gate=layout.gates().stream().filter(AirportLayout.Gate::entryAllowed).findFirst().orElseThrow().id();
+            var denied=service.handleEntry(new EntryRequest("NO-COMMERCIAL-"+suffix,"COMMERCIAL",UserCategory.PROFESSIONAL_TRANSPORT,passId,gate,null,layout.terminals().getFirst().id(),null,Duration.ofHours(3),false,false));
+            require(!denied.accepted()&&service.getMembershipCharges(passId).isEmpty(),"unsupported commercial admission neither allocates nor charges");
+        }
         var stats = service.getStatistics(clock.now().minus(Duration.ofDays(1)), clock.now().plusSeconds(1));
-        require(stats.completedSessions() >= 3 && !stats.terminalVisits().isEmpty() && !stats.occupancySeries().isEmpty(), "JDBC report and attendance connected");
+        require(stats.completedSessions() >= (transportSupported?3:1) && !stats.terminalVisits().isEmpty() && !stats.occupancySeries().isEmpty(), "JDBC report and attendance connected");
         System.out.println("PASS: MySQL membership writes, admitted rights, receipts, monthly uniqueness and history reports; records retained with suffix " + suffix);
     }
     /** Registers and parks a real database visit. 中文：登记并停入数据库中的会话。 */

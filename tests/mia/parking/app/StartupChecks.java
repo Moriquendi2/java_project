@@ -18,6 +18,18 @@ public final class StartupChecks {
      * 中文：--window 后传应用参数；窗口验证只在独立测试 JVM 中运行。
      */
     public static void main(String[] args) throws Exception {
+        var expected = args.length == 2 && args[0].equals("--paths")
+                ? java.nio.file.Path.of(args[1]).toAbsolutePath().normalize() : ApplicationPaths.root();
+        if (!ParkingApplication.applicationDirectory().equals(expected))
+            throw new AssertionError("Wrong startup root: " + ParkingApplication.applicationDirectory() + "; expected " + expected);
+        if (!ApplicationPaths.resource("mia.xml").equals(expected.resolve("files/mia.xml")))
+            throw new AssertionError("Wrong default XML path");
+        if (!java.nio.file.Files.isRegularFile(ParkingApplication.applicationDirectory().resolve("files/mia.xml")))
+            throw new AssertionError("Startup cannot find MIA XML");
+        if (args.length == 2 && args[0].equals("--paths")) {
+            System.out.println("PASS: actual startup root and XML from " + expected);
+            return;
+        }
         System.out.println("ROOT: " + ApplicationPaths.root());
         Class.forName("com.mysql.cj.jdbc.Driver");
         System.out.println("PASS: JDBC driver available on actual classpath");

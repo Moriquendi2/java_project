@@ -94,20 +94,27 @@ main 方法运行；无需将 files/ 复制到 out/。IDE 下可用 --data-dir �
 每 5 秒真实时间自动检查超时并写一个完整检查点，正常关闭时再写一次。
 备份与恢复页面显示最近保存时间、启动恢复会话数、文件位置和保存错误，也可立即保存。
 MIA 使用 files/runtime/MIA-01.snapshot，第二机场使用 REG-02.snapshot。
-检查点包含完整布局、未结束会话、多段实际占用、异常、模拟时间和模拟设备状态。
+检查点包含完整布局、未结束会话、多段实际占用、异常、模拟时间、员工月账单及模拟设备报告。
 写入临时文件并完成同步后再替换主文件；未完成的临时文件不会被当作有效检查点。
 
 人工演示崩溃：登记车辆并入位，在备份页确认保存完成；记录该演示进程 PID；
 仅终止该进程，然后用同一机场和目录重启。车辆和时间恢复后，自动车流保持暂停，
-可在车辆出入场页继续推进至出场。最后完整检查点之后的操作最多可能损失一个周期。
+可在车辆出入场页继续推进至出场。内存业务最后完整检查点之后的操作最多可能损失一个周期；
+SQL 业务从已提交记录恢复，不回放旧缓存覆盖数据库。启动使用当前时间与保存时间中较新者，
+并保持仿真暂停，确保停机跨月时能补查历史月账单。
 不要用结束所有 java.exe 的方式做演示。
-模拟器从已保存的硬件报告恢复；真实设备适配器接入后应查询现场当前状态。
+模拟器另用 devices-MIA-01.snapshot / devices-REG-02.snapshot 保存独立现场证据；
+SQL 对应 devices-mysql-MIA-01.snapshot / devices-mysql-REG-02.snapshot。
+入位、离位、启停、故障、重启与成功月结扣款凭证先同步保存，再提交业务事件。
+独立文件缺失时一次性采用同机场旧检查点的设备报告；均不存在则明确记录首次现场
+初始化并建立基线。文件损坏会拒绝启动，不能当成空停车场。真实网关应查询实际硬件。
 若报告与缓存不一致，核心保留会话、停用相关车位并告警，不能直接清空车辆后继续分配。
 设备故障：自检不修复，重启故障设备后还需手动启用车位；现场占用冲突须先核实并
 确认正确的入位或离位事件。停用车位上的车辆离开不会自动重新启用车位。
 
 要开始完全独立的新演示，使用新的 --data-dir。要重置原目录，在停止应用后先备份
-对应 .snapshot，再将该文件移出运行目录。更换机场 XML/数据库按第 6 节重新部署。
+对应业务及 devices-*.snapshot，再将两者移出运行目录；仅移走业务快照会保留现场证据。
+同一数据库必须沿用对应 --data-dir，勿同时运行多个实例。更换机场 XML/数据库按第 6 节重新部署。
 布局编辑仍要求暂停且没有活动车辆；编辑后的布局随检查点保留，下一次启动会恢复。
 
 6. MySQL 与机场 XML
@@ -142,17 +149,22 @@ XML 结构见 files/README.txt。默认 A/C 内存演示仍可用：
 会员变更只影响新入场，已入场及快照恢复的会话保留原类别权益，不因停用而无法结算。
 
 Upgrading an existing database (no reset)
-Existing deployments must add the membership enabled column once. In a MySQL
-client, USE your actual parking schema, then run:
-  SOURCE files/migrations/001-membership-enabled.sql;
-The upgrade is additive and repeatable. New schemas from db.sql already have it.
-会员启停需要该增量升级；不要为此重建或清空已有数据库。
+Stop the app and back up the database. Check CREATE DATABASE and USE at the top
+of db.sql match your connection URL (default: mia_parking), then use the MySQL client:
+  SET @mia_seed_demo = 0;
+  SOURCE db.sql;
+The same db.sql creates a new schema or upgrades existing tables without resetting
+visits, memberships, settlements or the imported airport. Repeated execution preserves
+deferred payments and disabled memberships; old successful payments remain paid.
+已有库统一执行 db.sql，无需另外的升级脚本，也不要重建数据库或重新导入 XML。
+程序启动先检查必需表及字段，不自动执行 DDL；缺少结构时会明确提示执行 db.sql。
+会员启停、独立付款状态及员工月账单均包含在统一脚本中。
 
 Optional isolated MySQL acceptance
 Prepare a separate database whose name ends in _test. Use a copy of db.sql with
 CREATE DATABASE and USE changed to that test schema; set @mia_seed_demo = 0 in
-the same MySQL client session before sourcing it. For an older test schema, run
-the additive upgrade too. Do not use a database with active visits.
+the same MySQL client session before sourcing it. For an older test schema, execute
+that same db.sql again. Do not use a database with active visits.
 Copy files/database-test.properties.example to files/database-test.properties,
 fill your local test credentials, then run:
   .\check-jdbc.ps1 -ConfigPath files/database-test.properties
@@ -174,17 +186,69 @@ docs/reports/：小组提供最终报告时使用；本次未生成报告模板�
 dist/：project.jar、sources.zip、files.zip、db.sql、readme 和实际提供的报告。
 sources.zip 只含 Java 源码；files.zip 保留 files/，排除密码及运行快照。
 build.ps1、run.ps1、check.ps1、package.ps1：编译、启动、离线验收和打包。
-check-jdbc.ps1：显式指定独立测试库的 JDBC 验收；files/migrations/：增量数据库升级。
+check-jdbc.ps1：显式指定独立测试库的 JDBC 验收；db.sql：统一初始化与无损升级入口。
+files/migrations/：保留既有历史兼容脚本，正常部署无须单独执行。
 out/classes/：脚本编译输出；out/checks/：验收输出；out/package-*：临时打包。
 out/、dist/：本地生成内容，不作为源码；.idea/：本机 IDE 状态，不进入交付归档。
 
 8. 验证边界
-本次验收通过资源定位、JDBC 驱动加载、XML 计费、36 项会员/报价/月费断言、业务页按钮及中英文渲染检查、86 项核心断言、两套机场的真实
-双 JVM 恢复和继续出场，以及 209 项场景断言与中英文 Swing 离屏渲染。
-run.ps1 实际启动及 IDEA 对应输出目录的真实主窗口均已验证；两套机场原生窗口截图已确认。
-交付包解压到含空格的独立目录后，从其他工作目录启动两套机场，窗口显示及快照
-保存通过。源码 ZIP 已逐文件核对，资源 ZIP 不含本机凭据和运行快照。
-本机未配置 files/database.properties，未执行 MySQL 连接或首次导入验收，未修改数据库。
-本次原生检查另确认两个业务页导航和会员保存；结算按钮、失败重试及状态联动已由自动化验证。
-完整停车业务的鼠标流程仍需复核；最终提交
-前仍需队友在另一环境复核。project-report.pdf 尚需小组提供真实材料。
+源码检查覆盖资源定位、JDBC 加载、XML 计费、会员/报价/月费、员工月结、设备核对、
+业务页实际按钮、中英文渲染、核心分配及两套机场真实双 JVM 恢复与继续出场。
+check.ps1 还包含 2,388 项总览检查、92 项行驶恢复检查和 301 项场景断言。
+MySQL 写入验收仅使用 out/ 下显式配置的独立 _test 库；当前业务库升级前另做备份，
+只通过统一 db.sql 补齐结构，不重建或重导机场。测试日志及截图保存在 out/，不进入交付包。
+月结实际重试按钮、冻结明细、已付禁重试和语言切换保留选择已自动验证；中英文
+1360×850 / 1080×700 图片见 out/checks/monthly-*.png。中文 SQL 原生账单及明细已查看，
+其余月结和设备完整鼠标流程因窗口工具无法激活仍待复核，不与离屏检查混为一谈。
+历史 dist/ 不代表当前源码，交付前须重新打包、验证并由队友在另一环境复核。
+project-report.pdf 尚需小组提供真实材料。
+
+兼容合并验收（2026-12-11）
+收费结算与用户订阅已重新接入主导航，保留分类占用率表格。
+两处倍速框显示 1× 实时 / 4× 加速 / 12× 快进，英文界面同步翻译。
+内存模式：IDEA 程序参数留空；数据库模式：填写 --mysql。
+两种模式均从项目根目录 files/ 读取资源；打包后从 JAR 同级 files/ 读取。
+验收通过主导航实际操作会员保存、启停、费用预览、失败支付及重试；
+单次支付采集由核心统一执行，保留已有车辆、设备、分类占用率及统计功能。
+check.ps1 包含两套机场的主导航业务集成检查；check-jdbc.ps1 在独立测试库中
+执行会员/计费/历史统计及主导航业务按钮检查。不要使用业务库运行写入验收。
+
+总览排布优化（2026-12-11）
+XML / MySQL 总览按航站楼服务关系自动分层排列，容量、进度条、P 标识及设备各自
+预留位置，道路与车辆动画使用同一套坐标。总览完整适配地图视口，节点较多时整体
+缩小；外层页面及分区/车道仍按原有方式滚动。已有 SQL 数据库只需重启，无须重导 XML。
+check.ps1 已包含真实 XML、多对多关联、空分区、长名称、点击及车辆动画检查。
+两套隔离 SQL 测试库已验证总览；截图位于 out/checks/overview-*.png。
+
+入口标识与车辆停滞修复（2026-12-11）
+P 标识已放到 zone 与道路的相连处，保留容量及进度条留白。手动登记和恢复的
+待入位车辆在“启动仿真”后自动继续，并通过真实模拟设备确认停车；暂停时冻结，
+仍可手动推进或单步。设备离线、停用或占用冲突会显示等待原因，条件恢复后重试。
+手动及恢复车辆停车后仍须手动离位，恢复出口行驶不会自动扣费。已有数据库和快照
+无须重置；重启应用后点击启动即可继续旧待入位车辆。TravelFlowChecks 覆盖对应恢复流程。
+
+员工月结、SQL 恢复及统一自检（2026-12-11）
+已有数据库按第 6 节备份并执行 db.sql 后重启。脚本可重复运行，不重导 XML，
+不将旧成功付款追溯为员工欠款。新部署也使用同一 db.sql。
+员工整次停车费及罚款计入 UTC 出场自然月，跨月不拆分；出口挂账放行，付款状态为待月结。
+每位会员每月一单、每次停车一条冻结明细。当前月仅累计；启动及每 5 秒维护自动扣取
+已结束月份的待处理账单。失败账单保留原因，在收费结算页查看明细并人工重试；已付不再扣取。
+修改会员不重算既有费用；欠款不另加入口限制。内存模式账单及明细写入兼容旧格式的检查点，
+SQL 模式财务数据以数据库为准。支付为模拟，可在仿真配置切换“员工月结模拟扣款成功”。
+全网、所选设备、地图详情和恢复检查共用核心自检入口；失败停用关联车位并显示设备编号，
+保留占用及会话。持续故障去重；修复并自检通过后再次故障会重新告警；重启/通过不自动启用车位。
+check.ps1 包含月结及设备核对与真实按钮验收；check-jdbc.ps1 仅对显式 _test 数据库运行，
+包含设备写入与 SQL 提交之间强制终止进程的核对。MonthlyMigrationChecks 使用完整
+db.sql 验证旧结构升级和重复执行，MonthlyRecoveryChecks 覆盖跨月、罚款、会员变更、
+失败重试、扣款后事务失败及重启幂等；原生窗口验证边界见第 8 节。
+
+本机启动修复验证（2026-12-11）
+已对当前 mia_parking 先备份再显式执行统一 db.sql，并使用 IDEA 原参数
+--mysql --site=files/regional.xml 打开 Regional 原生主窗口后正常关闭。
+升级及实际启动后，21 张原有表全部原有列的数据摘要与升级前一致，没有新增追溯员工欠款。
+备份为 out/startup-fix-verification/backup-20261211-215138/before-upgrade.sql，
+对应运行文件保存在同目录 runtime/；备份含本机业务数据，不提交、不打包。
+完整回归日志：out/startup-fix-check.log；统一脚本独立库升级日志：
+out/startup-fix-verification/final-migration.log；实际窗口日志：
+out/startup-fix-verification/current-window.log。后续直接按原 IDEA 配置运行即可，
+不需要重新初始化机场或另行执行独立升级脚本。

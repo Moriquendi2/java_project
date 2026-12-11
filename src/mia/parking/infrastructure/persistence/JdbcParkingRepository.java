@@ -4,38 +4,39 @@ package mia.parking.infrastructure.persistence;
 import static mia.parking.infrastructure.persistence.JdbcQueries.instant;
 import static mia.parking.infrastructure.persistence.JdbcQueries.select;
 import static mia.parking.infrastructure.persistence.JdbcQueries.update;
-
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Path;
-import mia.parking.core.domain.AirportLayout;
-import mia.parking.core.TariffSettlementPolicy;
-import mia.parking.core.domain.FlightInfo;
-import mia.parking.core.domain.ParkingStay;
-import mia.parking.core.port.Clock;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
+import mia.parking.core.TariffSettlementPolicy;
+import mia.parking.core.domain.AirportLayout;
+import mia.parking.core.domain.EmployeeMonthlyBill;
 import mia.parking.core.domain.EntryRequest;
+import mia.parking.core.domain.FlightInfo;
 import mia.parking.core.domain.Incident;
+import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.MembershipCharge;
 import mia.parking.core.domain.ParkingSession;
 import mia.parking.core.domain.ParkingSpace;
 import mia.parking.core.domain.ParkingSpaceCategory;
 import mia.parking.core.domain.ParkingSpaceStatus;
 import mia.parking.core.domain.ParkingStateSnapshot;
 import mia.parking.core.domain.ParkingStatistics;
-import mia.parking.core.domain.SettlementResult;
+import mia.parking.core.domain.ParkingStay;
 import mia.parking.core.domain.SettlementRecord;
-import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.SettlementResult;
 import mia.parking.core.domain.UserCategory;
+import mia.parking.core.port.Clock;
 import mia.parking.core.port.ParkingRepository;
 
 /** Persists parking operations in MySQL and reconstructs live state from committed records. */
@@ -65,6 +66,33 @@ public final class JdbcParkingRepository implements ParkingRepository {
         this.clock = clock;
     }
 
+    /** Checks structure before initialization without changing the database.
+     * 中文：初始化前只读检查表结构，不自动执行升级或改写数据库。 */
+    public void verifySchema() {
+        query(connection -> {
+            var tables = select(connection,
+                    "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()",
+                    row -> row.getString(1).toUpperCase(java.util.Locale.ROOT));
+            var missing = new java.util.ArrayList<String>();
+            for (String table : List.of("PARKING_ZONE", "TERMINAL", "GATE", "PARKING_SPACE", "SPACE_TERMINAL",
+                    "SPACE_GATE", "AIRLINE", "FLIGHT", "VEHICLE", "MEMBERSHIP", "PARKING_SESSION", "SESSION_FLIGHT",
+                    "SPACE_STAY", "SETTLEMENT", "INCIDENT", "SITE_IMPORT", "SITE_CONFIGURATION", "SPACE_RUNTIME",
+                    "SESSION_RUNTIME", "TRANSPORT_MONTHLY_RATE", "MEMBERSHIP_CHARGE", "EMPLOYEE_MONTHLY_BILL", "EMPLOYEE_MONTHLY_ITEM"))
+                if (!tables.contains(table)) missing.add(table);
+            var columns = select(connection, """
+                    SELECT CONCAT(TABLE_NAME, '.', COLUMN_NAME) FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('MEMBERSHIP','SETTLEMENT')
+                    """, row -> row.getString(1).toUpperCase(java.util.Locale.ROOT));
+            for (String column : List.of("MEMBERSHIP.ENABLED", "SETTLEMENT.PAYMENT_STATE"))
+                if (!columns.contains(column)) missing.add(column);
+            if (!missing.isEmpty()) throw new IllegalStateException(
+                    "数据库结构需要更新：请先备份，在 MySQL 客户端对目标库执行项目根目录 db.sql，再重新启动。\n"
+                    + "Database schema needs updating: back up and execute the project db.sql for the target database, then restart.\n"
+                    + "Missing / 缺少：" + String.join(", ", missing));
+            return null;
+        });
+    }
+
     @Override public AirportLayout loadAirportLayout() {
         return loadSite().layout();
     }
@@ -76,35 +104,45 @@ public final class JdbcParkingRepository implements ParkingRepository {
                         "SELECT monthly_fee FROM TRANSPORT_MONTHLY_RATE WHERE rate_id = 1",
                         row -> row.getBigDecimal(1)).stream().findFirst()
                         .orElseThrow(() -> new IllegalStateException("Transport monthly rate is missing.")));
-        return new TariffSettlementPolicy(site.rates(), monthlyFee, this::activateMembership);
+        return new TariffSettlementPolicy(site.rates(), monthlyFee, this::activeMembership);
     }
 
-    private boolean activateMembership(EntryRequest entry, Instant at) {
-        if (entry.subscriptionId() == null || entry.userCategory() == UserCategory.OCCASIONAL) return false;
-        return inTransaction(() -> query(connection -> {
-            List<String> eligible = select(connection, """
-                    SELECT membership_id FROM MEMBERSHIP
-                    WHERE membership_id = ? AND customer_category = ? AND valid_from <= ?
-                      AND (valid_until IS NULL OR valid_until > ?) FOR UPDATE
-                    """, row -> row.getString(1), entry.subscriptionId(),
-                    entry.userCategory().name(), at, at);
-            if (eligible.isEmpty()) return false;
-            if (entry.userCategory() != UserCategory.PROFESSIONAL_TRANSPORT) return true;
-            BigDecimal monthlyFee = select(connection,
-                    "SELECT monthly_fee FROM TRANSPORT_MONTHLY_RATE WHERE rate_id = 1",
-                    row -> row.getBigDecimal(1)).stream().findFirst().orElse(null);
-            if (monthlyFee == null) return false;
-            LocalDate period = at.atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
-            update(connection, """
-                    INSERT INTO MEMBERSHIP_CHARGE (membership_id, period_start, amount, status, recorded_at)
-                    VALUES (?, ?, ?, 'PAID', ?) AS incoming
-                    ON DUPLICATE KEY UPDATE membership_id = incoming.membership_id
-                    """, entry.subscriptionId(), period, monthlyFee, at);
-            return !select(connection, """
-                    SELECT membership_id FROM MEMBERSHIP_CHARGE
-                    WHERE membership_id = ? AND period_start = ? AND status = 'PAID'
-                    """, row -> row.getString(1), entry.subscriptionId(), period).isEmpty();
+    /** Eligibility lookup never creates a monthly charge. */
+    private boolean activeMembership(EntryRequest entry, Instant at) {
+        return loadMemberships().stream().anyMatch(m -> m.id().equals(entry.subscriptionId())
+                && m.category() == entry.userCategory() && m.activeAt(at));
+    }
+
+    @Override public boolean isPersistent() { return true; }
+
+    @Override public void createMembership(Membership member) {
+        inTransaction(() -> query(connection -> {
+            if (!select(connection, "SELECT membership_id FROM MEMBERSHIP WHERE membership_id = ? FOR UPDATE",
+                    row -> row.getString(1), member.id()).isEmpty())
+                throw new IllegalArgumentException("Membership already exists.");
+            update(connection, "INSERT INTO MEMBERSHIP (membership_id, customer_category, valid_from, valid_until, enabled) VALUES (?, ?, ?, ?, ?)",
+                    member.id(), member.category().name(), member.from(), member.until(), member.enabled());
+            return null;
         }));
+    }
+
+    @Override public void updateMembership(Membership member) {
+        inTransaction(() -> query(connection -> {
+            if (select(connection, "SELECT membership_id FROM MEMBERSHIP WHERE membership_id = ? FOR UPDATE",
+                    row -> row.getString(1), member.id()).isEmpty())
+                throw new IllegalArgumentException("Membership not found.");
+            update(connection, "UPDATE MEMBERSHIP SET customer_category = ?, valid_from = ?, valid_until = ?, enabled = ? WHERE membership_id = ?",
+                    member.category().name(), member.from(), member.until(), member.enabled(), member.id());
+            return null;
+        }));
+    }
+
+    @Override public List<MembershipCharge> loadMembershipCharges(String id) {
+        return query(connection -> select(connection,
+                "SELECT * FROM MEMBERSHIP_CHARGE" + (id == null ? "" : " WHERE membership_id = ?") + " ORDER BY period_start DESC, membership_id",
+                row -> new MembershipCharge(row.getString("membership_id"),
+                        row.getObject("period_start", LocalDate.class), row.getBigDecimal("amount"),
+                        row.getString("status"), instant(row, "recorded_at")), id == null ? new Object[0] : new Object[]{id}));
     }
 
     private AirportXml.Site loadSite() {
@@ -335,20 +373,22 @@ public final class JdbcParkingRepository implements ParkingRepository {
         if (entry.userCategory() != UserCategory.OCCASIONAL) {
             membership = select(connection, """
                     SELECT membership_id FROM MEMBERSHIP
-                    WHERE membership_id = ? AND customer_category = ? AND valid_from <= ?
-                      AND (valid_until IS NULL OR valid_until > ?)
+                    WHERE membership_id = ? AND enabled = TRUE AND customer_category = ? AND valid_from <= ?
+                      AND (valid_until IS NULL OR valid_until > ?) FOR UPDATE
                     """, row -> row.getString(1), entry.subscriptionId(),
                     entry.userCategory().name(), enteredAt, enteredAt).stream().findFirst()
                     .orElseThrow(() -> new IllegalArgumentException(
                             "An active matching membership is required for " + entry.userCategory()));
             if (entry.userCategory() == UserCategory.PROFESSIONAL_TRANSPORT) {
                 LocalDate period = enteredAt.atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
-                if (select(connection, """
-                        SELECT membership_id FROM MEMBERSHIP_CHARGE
-                        WHERE membership_id = ? AND period_start = ? AND status = 'PAID'
-                        """, row -> row.getString(1), membership, period).isEmpty()) {
-                    throw new IllegalStateException("The professional transport monthly pass is not paid.");
-                }
+                BigDecimal fee = select(connection, "SELECT monthly_fee FROM TRANSPORT_MONTHLY_RATE WHERE rate_id = 1",
+                        row -> row.getBigDecimal(1)).stream().findFirst()
+                        .orElseThrow(() -> new IllegalStateException("Transport monthly rate is missing."));
+                update(connection, """
+                        INSERT INTO MEMBERSHIP_CHARGE (membership_id, period_start, amount, status, recorded_at)
+                        VALUES (?, ?, ?, 'PAID', ?) AS incoming
+                        ON DUPLICATE KEY UPDATE membership_id = incoming.membership_id
+                        """, membership, period, fee, enteredAt);
             }
         }
         update(connection, """
@@ -456,27 +496,35 @@ public final class JdbcParkingRepository implements ParkingRepository {
     }
 
     @Override public List<SettlementRecord> loadSettlements(int limit) {
+        return settlements("ORDER BY t.recorded_at DESC, t.settlement_id DESC LIMIT ?", Math.max(0, limit));
+    }
+
+    @Override public List<SettlementRecord> loadSettlements(Instant from, Instant to) {
+        return settlements("WHERE t.recorded_at >= ? AND t.recorded_at < ? ORDER BY t.recorded_at DESC, t.settlement_id DESC", from, to);
+    }
+
+    private List<SettlementRecord> settlements(String filter, Object... parameters) {
         return query(connection -> select(connection, """
-                SELECT t.*, v.license_plate FROM SETTLEMENT t
+                SELECT t.*, v.license_plate, p.customer_category FROM SETTLEMENT t
                 JOIN PARKING_SESSION p ON p.session_id = t.session_id
                 JOIN VEHICLE v ON v.vehicle_id = p.vehicle_id
-                ORDER BY t.recorded_at DESC, t.settlement_id DESC LIMIT ?
-                """, row -> {
+                """ + filter, row -> {
             BigDecimal fee = row.getBigDecimal("parking_fee");
             BigDecimal fine = row.getBigDecimal("fine_amount");
-            return new SettlementRecord(row.getString("license_plate"), row.getString("settlement_method"),
-                    instant(row, "recorded_at"), new SettlementResult(row.getString("session_id"), fee, fine,
-                    fee.add(fine), "SUCCEEDED".equals(row.getString("status")), row.getBoolean("gate_allowed")));
-        }, Math.max(0, limit)));
+            return new SettlementRecord(row.getString("license_plate"), UserCategory.valueOf(row.getString("customer_category")),
+                    row.getString("settlement_method"), instant(row, "recorded_at"),
+                    new SettlementResult(row.getString("session_id"), fee, fine, fee.add(fine),
+                            "PAID".equals(row.getString("payment_state")), row.getBoolean("gate_allowed")));
+        }, parameters));
     }
 
     @Override public List<Membership> loadMemberships() {
         return query(connection -> select(connection, """
-                SELECT membership_id, customer_category, valid_from, valid_until
+                SELECT membership_id, customer_category, valid_from, valid_until, enabled
                 FROM MEMBERSHIP ORDER BY membership_id
                 """, row -> new Membership(row.getString("membership_id"),
                 UserCategory.valueOf(row.getString("customer_category")),
-                instant(row, "valid_from"), instant(row, "valid_until"))));
+                instant(row, "valid_from"), instant(row, "valid_until"), row.getBoolean("enabled"))));
     }
 
     @Override public void saveSettlementAttempt(SettlementResult settlement, String method, Instant at) {
@@ -490,11 +538,11 @@ public final class JdbcParkingRepository implements ParkingRepository {
             throws SQLException {
         update(connection, """
                 INSERT INTO SETTLEMENT
-                    (session_id, settlement_method, parking_fee, fine_amount, status, gate_allowed, recorded_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (session_id, settlement_method, parking_fee, fine_amount, status, payment_state, gate_allowed, recorded_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, settlement.sessionId(), method == null || method.isBlank() ? "UNSPECIFIED" : method,
                 settlement.parkingFee(), settlement.fine(), settlement.paid() || settlement.gateAllowed()
-                    ? "SUCCEEDED" : "FAILED", settlement.gateAllowed(), at);
+                    ? "SUCCEEDED" : "FAILED", settlement.paid()?"PAID":settlement.gateAllowed()?"DEFERRED":"FAILED",settlement.gateAllowed(), at);
     }
 
     @Override
@@ -514,6 +562,7 @@ public final class JdbcParkingRepository implements ParkingRepository {
                 throw new IllegalStateException("Vehicle must leave the parking space before exit: " + session.id());
             }
             insertSettlement(connection, settlement, method, at);
+            if(!settlement.paid()&&"MONTHLY_DEBIT".equals(method))EmployeeBillingJdbc.add(connection,session,settlement);
             update(connection, """
                     UPDATE PARKING_SESSION SET exit_gate_id = ?, exited_at = ?,
                         assignment_released_at = COALESCE(assignment_released_at, ?)
@@ -529,6 +578,13 @@ public final class JdbcParkingRepository implements ParkingRepository {
     @Override
     public void restoreState(ParkingStateSnapshot snapshot) {
         // MySQL already contains the committed state. Replaying a cache could roll it back.
+    }
+
+    /** Reads employee receivables from the authoritative database. 中文：从权威数据库读取员工应收账单。 */
+    @Override public List<EmployeeMonthlyBill> loadEmployeeBills(){return query(EmployeeBillingJdbc::load);}
+    /** Serializes collection against competing callers and restarts. 中文：串行处理并发扣款及重启重试。 */
+    @Override public EmployeeMonthlyBill collectEmployeeBill(String member,LocalDate month,Instant at,java.util.function.Predicate<EmployeeMonthlyBill> debit){
+        return inTransaction(()->query(connection->EmployeeBillingJdbc.collect(connection,member,month,at,debit)));
     }
 
     @Override
@@ -558,6 +614,7 @@ public final class JdbcParkingRepository implements ParkingRepository {
                     UNION ALL SELECT MAX(parked_at) FROM SPACE_STAY
                     UNION ALL SELECT MAX(vacated_at) FROM SPACE_STAY
                     UNION ALL SELECT MAX(detected_at) FROM INCIDENT
+                    UNION ALL SELECT MAX(attempted_at) FROM EMPLOYEE_MONTHLY_BILL
                 ) AS activity
                 """, row -> Optional.ofNullable(instant(row, "last_activity"))).getFirst());
     }

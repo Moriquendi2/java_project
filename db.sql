@@ -1,5 +1,7 @@
 -- Team 7: Hao Yang, Zexuan Li, Haolin Chen.
 -- MySQL schema and repeatable initial data for MIA Parking.
+-- Also upgrades existing installations without resetting airport or business records.
+-- 中文：统一初始化与无损升级入口，可重复执行；已有机场不会重新导入演示资料。
 
 -- Create and select the database used by the example.
 CREATE DATABASE IF NOT EXISTS mia_parking
@@ -100,6 +102,17 @@ CREATE TABLE IF NOT EXISTS MEMBERSHIP (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Timestamp columns store UTC. Releasing an assignment leaves its history intact.
+-- Upgrade older memberships once. 中文：兼容旧库缺少会员启停字段的情况。
+SET @mia_membership_upgrade = IF(
+    EXISTS (SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'MEMBERSHIP' AND COLUMN_NAME = 'enabled'),
+    'SELECT 1',
+    'ALTER TABLE MEMBERSHIP ADD COLUMN enabled BOOLEAN NOT NULL DEFAULT TRUE'
+);
+PREPARE mia_upgrade_statement FROM @mia_membership_upgrade;
+EXECUTE mia_upgrade_statement;
+DEALLOCATE PREPARE mia_upgrade_statement;
+
 CREATE TABLE IF NOT EXISTS PARKING_SESSION (
     session_id VARCHAR(36) NOT NULL PRIMARY KEY,
     vehicle_id BIGINT UNSIGNED NOT NULL,
@@ -186,6 +199,7 @@ CREATE TABLE IF NOT EXISTS SETTLEMENT (
     parking_fee DECIMAL(12, 2) NOT NULL,
     fine_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
     status ENUM('PENDING', 'SUCCEEDED', 'FAILED') NOT NULL,
+    payment_state ENUM('PAID', 'DEFERRED', 'FAILED') NOT NULL,
     gate_allowed BOOLEAN NOT NULL DEFAULT FALSE,
     recorded_at DATETIME(6) NOT NULL,
     authorized_session VARCHAR(36) GENERATED ALWAYS AS
@@ -198,6 +212,30 @@ CREATE TABLE IF NOT EXISTS SETTLEMENT (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Alerts and patrol reports can exist without an identified vehicle or session.
+-- Preserve old successful payments and distinguish new deferred exit authorizations.
+-- 中文：旧成功付款保持已付，新挂账放行使用独立付款状态；只回填尚未赋值的旧记录。
+SET @mia_payment_upgrade = IF(
+    EXISTS (SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'SETTLEMENT' AND COLUMN_NAME = 'payment_state'),
+    'SELECT 1',
+    'ALTER TABLE SETTLEMENT ADD COLUMN payment_state ENUM(''PAID'',''DEFERRED'',''FAILED'') NULL'
+);
+PREPARE mia_upgrade_statement FROM @mia_payment_upgrade;
+EXECUTE mia_upgrade_statement;
+DEALLOCATE PREPARE mia_upgrade_statement;
+UPDATE SETTLEMENT SET payment_state = IF(status = 'SUCCEEDED', 'PAID', 'FAILED')
+WHERE payment_state IS NULL;
+SET @mia_payment_constraint = IF(
+    EXISTS (SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'SETTLEMENT'
+              AND COLUMN_NAME = 'payment_state' AND IS_NULLABLE = 'YES'),
+    'ALTER TABLE SETTLEMENT MODIFY payment_state ENUM(''PAID'',''DEFERRED'',''FAILED'') NOT NULL',
+    'SELECT 1'
+);
+PREPARE mia_upgrade_statement FROM @mia_payment_constraint;
+EXECUTE mia_upgrade_statement;
+DEALLOCATE PREPARE mia_upgrade_statement;
+
 CREATE TABLE IF NOT EXISTS INCIDENT (
     incident_id VARCHAR(36) NOT NULL PRIMARY KEY,
     session_id VARCHAR(36) NULL,
@@ -262,8 +300,34 @@ CREATE TABLE IF NOT EXISTS MEMBERSHIP_CHARGE (
     CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Employee credit exits and frozen monthly bill items (UTC exit month).
+-- 中文：员工挂账出场及冻结的月账单明细，按 UTC 出场月归集。
+CREATE TABLE IF NOT EXISTS EMPLOYEE_MONTHLY_BILL (
+    membership_id VARCHAR(50) NOT NULL,
+    period_start DATE NOT NULL,
+    status ENUM('OPEN','PAID','FAILED') NOT NULL DEFAULT 'OPEN',
+    attempted_at DATETIME(6) NULL,
+    paid_at DATETIME(6) NULL,
+    failure_reason VARCHAR(100) NULL,
+    PRIMARY KEY (membership_id,period_start),
+    FOREIGN KEY (membership_id) REFERENCES MEMBERSHIP(membership_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS EMPLOYEE_MONTHLY_ITEM (
+    session_id VARCHAR(36) NOT NULL PRIMARY KEY,
+    membership_id VARCHAR(50) NOT NULL,
+    period_start DATE NOT NULL,
+    plate VARCHAR(32) NOT NULL,
+    parking_fee DECIMAL(12,2) NOT NULL,
+    fine_amount DECIMAL(12,2) NOT NULL,
+    exited_at DATETIME(6) NOT NULL,
+    FOREIGN KEY (session_id) REFERENCES PARKING_SESSION(session_id),
+    FOREIGN KEY (membership_id,period_start) REFERENCES EMPLOYEE_MONTHLY_BILL(membership_id,period_start),
+    CHECK (parking_fee >= 0 AND fine_amount >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 SET @mia_load_demo = COALESCE(@mia_seed_demo, 1)
-    AND NOT EXISTS (SELECT 1 FROM SITE_IMPORT WHERE import_id = 1);
+    AND NOT EXISTS (SELECT 1 FROM SITE_IMPORT WHERE import_id = 1)
+    AND NOT EXISTS (SELECT 1 FROM PARKING_SPACE);
 START TRANSACTION;
 
 INSERT INTO PARKING_ZONE (zone_id, zone_name, description, capacity)

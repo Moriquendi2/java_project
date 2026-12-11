@@ -19,7 +19,7 @@ import mia.parking.core.port.DeviceSpaceStatus;
 /** Small in-memory device adapter used while the physical devices are simulated.
  * 中文：在内存中模拟闸机和车位设备的状态及控制命令。
  */
-public final class SimulatedDeviceGateway implements DeviceGateway {
+public class SimulatedDeviceGateway implements DeviceGateway {
     private final Map<String, DeviceSpaceStatus> spaces = new LinkedHashMap<>();
     private final Map<String, Boolean> gates = new LinkedHashMap<>();
     private final Map<String, Boolean> devicesOnline = new LinkedHashMap<>();
@@ -27,7 +27,49 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
     private final Map<String, DeviceSnapshot> inventory = new LinkedHashMap<>();
     private final Map<String, Instant> gateDeadlines = new LinkedHashMap<>();
     private AirportLayout layout;
+    private DeviceStateStore stateStore;
+    private final Map<String, java.math.BigDecimal> monthlyDebits = new LinkedHashMap<>();
+    private boolean monthlyDebitApproved = true;
     private Clock clock = Instant::now;
+
+    /** Attaches durable physical evidence, validating airport and space identities.
+     * 中文：接入独立现场证据，检查机场与车位编号。 */
+    public synchronized void attachStateStore(DeviceStateStore store) {
+        attachStateStore(store,true);
+    }
+    /** Allows an explicitly replaced offline layout to establish a new baseline.
+     * 中文：显式更换离线布局时允许建立新基线。 */
+    public synchronized void attachStateStore(DeviceStateStore store,boolean restore) {
+        (restore?store.load():java.util.Optional.<DeviceStateStore.State>empty()).ifPresent(saved -> {
+            if (!layout.id().equals(saved.airport()) || !spaces.keySet().equals(saved.spaces().stream()
+                    .map(DeviceSpaceStatus::spaceId).collect(java.util.stream.Collectors.toSet())))
+                throw new IllegalStateException("Independent device evidence does not match airport layout.");
+            restoreState(saved.spaces(), saved.devices()); monthlyDebits.putAll(saved.debits());
+        });
+        stateStore = store; persistPhysicalState();
+    }
+    /** Saves before returning physical events. 中文：物理事件返回前保存现场。 */
+    private void persistPhysicalState() {
+        if (stateStore != null) stateStore.save(new DeviceStateStore.State(layout.id(),
+                List.copyOf(spaces.values()), List.copyOf(inventory.values()), Map.copyOf(monthlyDebits)));
+    }
+    /** Selects the demonstrable bank result. 中文：设置演示扣款结果。 */
+    public synchronized void setMonthlyDebitApproved(boolean approved) { monthlyDebitApproved = approved; }
+    /** Reads the demonstrable bank result. 中文：读取演示扣款结果。 */
+    public synchronized boolean monthlyDebitApproved() { return monthlyDebitApproved; }
+    /** Uses a durable stable bill key to prevent duplicate successful debits.
+     * 中文：使用稳定账单编号和独立成功凭证防止重复扣款。 */
+    @Override public synchronized boolean captureMonthlyDebit(String bill, String member, java.math.BigDecimal amount) {
+        if (monthlyDebits.containsKey(bill)) {
+            if (monthlyDebits.get(bill).compareTo(amount) != 0) throw new IllegalStateException("Monthly bill amount changed: " + bill);
+            return true;
+        }
+        if (!monthlyDebitApproved) return false;
+        monthlyDebits.put(bill, amount);
+        try { persistPhysicalState(); }
+        catch(RuntimeException failure){monthlyDebits.remove(bill);throw failure;}
+        return true;
+    }
 
     /** Registers devices from actual airport entities without resetting reported states.
      * 中文：根据实际机场实体登记设备，不重置已上报的状态。
@@ -72,6 +114,10 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
         }
         return List.copyOf(result);
     }
+    /** Reads one device without rebuilding the full inventory. 中文：读取单设备，不重建全网台账。 */
+    @Override public synchronized java.util.Optional<DeviceSnapshot> findDevice(String id) {
+        var d=inventory.get(id);return d==null?java.util.Optional.empty():java.util.Optional.of(new DeviceSnapshot(d.id(),d.kind(),d.zoneId(),d.spaceId(),d.gateId(),isDeviceOnline(id),d.open(),d.lastEvent(),d.lastEventAt()));
+    }
 
     /**
      * 中文：设置指定闸机的模拟开关状态。
@@ -98,6 +144,7 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
         devicesOnline.putIfAbsent("SNR-" + spaceId, true);
         record("CAM-" + spaceId, enabled ? "ENABLED" : "DISABLED");
         record("SNR-" + spaceId, enabled ? "ENABLED" : "DISABLED");
+        persistPhysicalState();
     }
 
     @Override
@@ -112,6 +159,7 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
         spaces.put(status.spaceId(), status);
         devicesOnline.putIfAbsent("CAM-" + status.spaceId(), true);
         devicesOnline.putIfAbsent("SNR-" + status.spaceId(), true);
+        persistPhysicalState();
     }
 
     /** Restores the simulated hardware checkpoint; real gateways instead query live hardware.
@@ -138,6 +186,7 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
 
     /** Simulates camera and sensor recognition when a vehicle parks. 中文：模拟摄像头和传感器检测车辆入位。 */
     public synchronized SpaceEvent detectArrival(String spaceId, String plate) {
+        plate = plate == null ? null : plate.trim().toUpperCase(java.util.Locale.ROOT);
         DeviceSpaceStatus current = spaces.get(spaceId);
         if (current == null || current.occupied() || !current.enabled() || !isDeviceOnline("CAM-" + spaceId)
                 || !isDeviceOnline("SNR-" + spaceId)) {
@@ -145,18 +194,21 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
         }
         spaces.put(spaceId, new DeviceSpaceStatus(spaceId, true, true, plate));
         record("CAM-" + spaceId, "ARRIVAL"); record("SNR-" + spaceId, "ARRIVAL");
+        persistPhysicalState();
         return new SpaceEvent(SpaceEvent.Type.ARRIVAL, spaceId, plate, clock.now());
     }
 
     /** Simulates camera and sensor recognition when a vehicle leaves. 中文：模拟摄像头和传感器检测车辆离位。 */
     public synchronized SpaceEvent detectDeparture(String spaceId, String plate) {
+        plate = plate == null ? null : plate.trim().toUpperCase(java.util.Locale.ROOT);
         DeviceSpaceStatus current = spaces.get(spaceId);
-        if (current == null || !current.occupied() || !java.util.Objects.equals(current.plate(), plate)
+        if (current == null || !current.occupied() || (current.plate() == null || !current.plate().trim().equalsIgnoreCase(plate))
                 || !isDeviceOnline("CAM-" + spaceId) || !isDeviceOnline("SNR-" + spaceId)) {
             return null;
         }
         spaces.put(spaceId, new DeviceSpaceStatus(spaceId, current.enabled(), false, null));
         record("CAM-" + spaceId, "DEPARTURE"); record("SNR-" + spaceId, "DEPARTURE");
+        persistPhysicalState();
         return new SpaceEvent(SpaceEvent.Type.DEPARTURE, spaceId, plate, clock.now());
     }
 
@@ -168,6 +220,7 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
         if (current != null) {
             spaces.put(spaceId, new DeviceSpaceStatus(spaceId, false, current.occupied(), current.plate()));
         }
+        persistPhysicalState();
         return new SpaceEvent(SpaceEvent.Type.DEVICE_FAILURE, spaceId, plate, null);
     }
 
@@ -182,6 +235,7 @@ public final class SimulatedDeviceGateway implements DeviceGateway {
     public synchronized boolean restartDevice(String deviceId) {
         devicesOnline.put(deviceId, true);
         record(deviceId, "RESTART");
+        persistPhysicalState();
         return isDeviceOnline(deviceId);
     }
 

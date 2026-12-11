@@ -1,26 +1,53 @@
 /* Team 7: Hao Yang, Zexuan Li, Haolin Chen. */
 package mia.parking.core;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import mia.parking.core.domain.BillingQuote;
 import mia.parking.core.domain.DashboardSnapshot;
 import mia.parking.core.domain.EntryRequest;
 import mia.parking.core.domain.EntryResult;
 import mia.parking.core.domain.ExitRequest;
+import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.MembershipCharge;
 import mia.parking.core.domain.ParkingSpace;
 import mia.parking.core.domain.ParkingStatistics;
 import mia.parking.core.domain.PatrolReport;
-import mia.parking.core.domain.SettlementResult;
-import mia.parking.core.domain.SpaceEvent;
 import mia.parking.core.domain.RecoveryStatus;
 import mia.parking.core.domain.SettlementRecord;
-import mia.parking.core.domain.Membership;
+import mia.parking.core.domain.SettlementResult;
+import mia.parking.core.domain.SpaceEvent;
 
 /** Application boundary used by the control center and simulated devices.
  * 中文：定义控制中心和模拟设备调用的停车业务操作。
  */
 public interface ParkingControlService {
+    /** Lists current and closed employee bills. 中文：查询当前及历史员工月账单。 */
+    List<mia.parking.core.domain.EmployeeMonthlyBill> getEmployeeMonthlyBills();
+    /** Collects newly closed months once. 中文：对新结束月份执行一次自动月结。 */
+    void processEmployeeMonthlyBills();
+    /** Explicitly retries a closed failed bill. 中文：明确重试已结束月份的失败账单。 */
+    mia.parking.core.domain.EmployeeMonthlyBill retryEmployeeMonthlyBill(String member,java.time.LocalDate month);
+    /** Runs a self-test and reports failures through the core. 中文：自检并由核心上报故障。 */
+    boolean selfTestDevice(String id);
+    /** Compares independently reported physical state with committed business state. 中文：核对独立物理报告与业务状态。 */
+    void reconcileDeviceState();
+    /** Whether edits and history survive application restarts. */
+    boolean isPersistent();
+    /** Creates an immutable ID; duplicate IDs are rejected. */
+    void createMembership(Membership member);
+    /** Updates an existing ID; admitted sessions retain their entry category. */
+    void updateMembership(Membership member);
+    /** A null ID selects all UTC monthly ledger entries. */
+    List<MembershipCharge> getMembershipCharges(String membershipId);
+    BigDecimal getTransportMonthlyFee();
+    /** Reads a price without capturing payment, writing receipts or opening a gate. */
+    BillingQuote getBillingQuote(String sessionId);
+    /** Queries [from, to), with an exclusive upper bound. */
+    List<SettlementRecord> getSettlements(Instant from, Instant to);
+
     default List<SettlementRecord> getRecentSettlements(int limit) { return List.of(); }
 
     default List<Membership> getMemberships() { return List.of(); }

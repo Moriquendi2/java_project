@@ -9,11 +9,16 @@ import mia.parking.core.domain.Incident;
  */
 final class UiText {
     private static final Map<String, String[]> EXTENDED = Map.ofEntries(
+            Map.entry("vehicle.wait.device_offline",new String[]{"等待摄像头或传感器恢复","Waiting for camera or sensor"}),
+            Map.entry("vehicle.wait.space_unavailable",new String[]{"等待车位恢复可用","Waiting for an available space"}),
             Map.entry("device.kind.all",new String[]{"全部类型","All Types"}),
             Map.entry("device.zone.all",new String[]{"全部分区","All Zones"}),
             Map.entry("device.health.all",new String[]{"全部状态","All States"}),
             Map.entry("dashboard.spawn",new String[]{"模拟车辆入场","Simulate Entry"}),
             Map.entry("dashboard.inject",new String[]{"注入异常","Inject Incident"}),
+            Map.entry("sim.speed.realtime",new String[]{"1× 实时","1× Real time"}),
+            Map.entry("sim.speed.accelerated",new String[]{"4× 加速","4× Accelerated"}),
+            Map.entry("sim.speed.fastForward",new String[]{"12× 快进","12× Fast forward"}),
             Map.entry("brand.operator", new String[]{"停车运营中心", "Parking Operations"}),
             Map.entry("dashboard.title", new String[]{"机场停车场 · 实时数字孪生", "Airport Parking · Live Digital Twin"}),
             Map.entry("dashboard.description", new String[]{"%d 座航站楼 · %d 个停车区 · %d 道闸口 · %d 个车位", "%d terminals · %d parking zones · %d gates · %d spaces"}),
@@ -665,6 +670,8 @@ final class UiText {
      * 中文：按界面语言生成事件提示内容。
      */
     static String incidentMessage(UiLanguage language, Incident incident) {
+        if(incident.message()!=null&&incident.message().startsWith("SELF_TEST_FAILED:"))
+            return (language==UiLanguage.CHINESE?"设备自检失败：":"Device self-test failed: ")+incident.message().substring("SELF_TEST_FAILED:".length());
         String key = switch (incident.type()) {
             case CAPACITY_WARNING -> switch (incident.message()) {
                 case "CAPACITY_80" -> "incident.message.capacity.80";

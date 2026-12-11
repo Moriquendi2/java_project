@@ -58,7 +58,7 @@ final class DevicesPanel extends JPanel {
         JComboBox<String> zones=combo(java.util.stream.Stream.concat(java.util.stream.Stream.of("ALL"),service.getAirportLayout().zones().stream().map(z->z.id())).toArray(String[]::new),state.zone,"zone");
         JComboBox<String> health=combo(new String[]{"ALL","ONLINE","OFFLINE"},state.health,"device.health.");
         filters.add(search);filters.add(kind);filters.add(zones);filters.add(health);
-        JButton all=new UiButton(text("device.testAll"));all.addActionListener(e->{long failures=gateway.queryDevices().stream().filter(d->!gateway.selfTest(d.id())).count();feedback.setText(text("device.test.summary").formatted(failures));refresh();});filters.add(all);
+        JButton all=new UiButton(text("device.testAll"));all.addActionListener(e->{long failures=gateway.queryDevices().stream().filter(d->!service.selfTestDevice(d.id())).count();feedback.setText(text("device.test.summary").formatted(failures));refresh();});filters.add(all);
         ledger.add(filters,BorderLayout.NORTH);
         model=new DefaultTableModel(new Object[]{text("layout.id"),text("device.type"),text("detail.zone"),text("device.location"),text("device.network"),text("device.lastEvent"),text("device.eventTime")},0){
             /** Keeps the ledger read-only. 中文：台账不可直接编辑。 */
@@ -125,10 +125,9 @@ final class DevicesPanel extends JPanel {
     /** Executes self-test, restart, fault injection or associated-space control. 中文：执行自检、重启、故障注入或关联车位控制。 */
     private void act(String action){DeviceSnapshot device=last.stream().filter(d->d.id().equals(state.selected)).findFirst().orElse(null);if(device==null){feedback.setText(text("device.select"));return;}
         switch(action){
-            case "selfTest"->feedback.setText(text(gateway.selfTest(device.id())?"device.test.pass":"device.test.fail"));
-            case "restart"->{gateway.restartDevice(device.id());feedback.setText(text("device.test.pass"));}
-            case "fail"->{var event=gateway.failDevice(device.spaceId(),device.id(),null);if(device.spaceId()!=null)service.handleSpaceEvent(event);
-                else service.reportPatrolFinding(new PatrolReport(null,null,Incident.Type.DEVICE_FAILURE,device.id(),clock.now()));feedback.setText(text("device.failure.sent"));}
+            case "selfTest"->feedback.setText(text(service.selfTestDevice(device.id())?"device.test.pass":"device.test.fail"));
+            case "restart"->{gateway.restartDevice(device.id());service.selfTestDevice(device.id());feedback.setText(text("device.test.pass"));}
+            case "fail"->{gateway.failDevice(device.spaceId(),device.id(),null);service.selfTestDevice(device.id());feedback.setText(text("device.failure.sent"));}
             case "space"->{if(device.spaceId()!=null)showSpace.accept(device.spaceId());else if(device.kind()==DeviceSnapshot.Kind.GATE)gateway.setGateOpen(device.gateId(),true);else feedback.setText(text("device.noSpace"));}
             default->{}
         }refresh();

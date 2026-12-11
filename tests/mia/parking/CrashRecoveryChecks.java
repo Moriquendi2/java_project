@@ -91,13 +91,15 @@ public final class CrashRecoveryChecks {
         }
         Path file = directory.resolve(layout.id() + ".snapshot");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
-        ParkingStateSnapshot saved = null;
-        while (System.nanoTime() < deadline) {
-            saved = new FileSnapshotStore(file).load().orElseThrow();
-            if (saved.sessions().equals(runtime.service().getActiveSessions()) && saved.spaces().equals(runtime.service().getSpaces(null))) break;
+        // Observe the completed-save signal before opening the file. Repeated independent reads
+        // can deny Windows atomic replacement while the real backup writer holds another lock.
+        // 中文：先观察保存完成标志再读文件，避免测试反复打开文件阻止 Windows 原子替换。
+        while (!clock.now().equals(runtime.service().getRecoveryStatus().lastSavedAt()) && System.nanoTime() < deadline)
             Thread.sleep(50);
-        }
-        require(saved != null && saved.sessions().size() == 6, "Automatic checkpoint was not completed");
+        require(clock.now().equals(runtime.service().getRecoveryStatus().lastSavedAt()), "Automatic checkpoint was not completed");
+        ParkingStateSnapshot saved = new FileSnapshotStore(file).load().orElseThrow();
+        require(saved.sessions().size() == 6 && saved.sessions().equals(runtime.service().getActiveSessions())
+                && saved.spaces().equals(runtime.service().getSpaces(null)), "Automatic checkpoint must contain exact six-session state");
         Files.copy(file, directory.resolve("expected.snapshot"));
         Files.writeString(directory.resolve("ready"), "automatic five-second checkpoint complete");
         // The parent forcibly terminates this JVM. No close(), shutdown hook or final manual save runs.

@@ -46,7 +46,7 @@ public final class ParkingRuntime implements AutoCloseable {
             throw new IllegalStateException("Checkpoint airport ID does not match the selected airport.");
         layout = database == null && saved.isPresent() && saved.get().airportLayout() != null
                 ? saved.get().airportLayout() : requested;
-        if (saved.isPresent()) clock.restore(saved.get().savedAt());
+        if (saved.isPresent()) clock.restore(saved.get().savedAt().isAfter(clock.now()) ? saved.get().savedAt() : clock.now());
         ParkingRepository repository;
         if (database == null) {
             InMemoryParkingRepository memory = new InMemoryParkingRepository(layout, clock);
@@ -59,16 +59,22 @@ public final class ParkingRuntime implements AutoCloseable {
             }
         } else {
             repository = database;
+            database.loadEmployeeBills(); // Explicit migration error before other financial queries. 中文：优先提示显式财务迁移。
             database.lastActivity().filter(at -> at.isAfter(clock.now())).ifPresent(clock::restore);
         }
         devices = new SimulatedDeviceGateway();
         devices.configure(layout, clock);
         // The simulator has no external hardware process; rehydrate its saved physical reports first.
         // 中文：模拟器没有独立的现场硬件进程，先恢复已保存的物理报告，再由核心重新查询核对。
-        if (database == null) {
+        var physicalStore = new mia.parking.simulation.device.DeviceStateStore(directory.resolve("devices-" + filename));
+        boolean independent = physicalStore.load().isPresent();
+        if (!independent && saved.isPresent()) {
+            var evidenceLayout=saved.get().airportLayout();
+            if(evidenceLayout!=null&&!layout.spaces().equals(evidenceLayout.spaces()))
+                throw new IllegalStateException("Legacy device evidence does not match current airport spaces.");
             saved.ifPresent(checkpoint -> devices.restoreState(checkpoint.deviceStatuses().stream()
                     .map(s -> new DeviceSpaceStatus(s.spaceId(), s.enabled(), s.occupied(), s.plate())).toList(), checkpoint.devices()));
-        } else {
+        } else if (!independent && database != null) {
             var occupants = database.loadActiveSessions().stream()
                     .filter(s -> s.actualSpaceId() != null && s.leftSpaceAt() == null)
                     .collect(java.util.stream.Collectors.toMap(s -> s.actualSpaceId(), s -> s.entry().plate()));
@@ -81,13 +87,19 @@ public final class ParkingRuntime implements AutoCloseable {
             }).toList();
             devices.restoreState(reports, saved.map(s -> s.devices()).orElseGet(java.util.List::of));
         }
+        if (!independent) java.util.logging.Logger.getLogger(ParkingRuntime.class.getName()).info(
+                saved.isPresent() ? "Migrated legacy simulated hardware evidence / 已迁移旧模拟现场证据"
+                        : "First simulated site initialization; establishing physical baseline / 首次模拟现场初始化并建立基线");
+        devices.attachStateStore(physicalStore,restore||database!=null);
         var tariff = database == null
                 ? SiteLayoutImporter.offlineTariff(ParkingApplication.applicationDirectory().resolve("files")
                         .resolve(layout.id().equals("REG-02") ? "regional.xml" : "mia.xml"),
                         (InMemoryParkingRepository) repository)
                 : database.loadTariff();
         service = new DefaultParkingControlService(repository, store, clock, devices, tariff);
-        if (database == null && saved.isPresent()) service.restoreSnapshot();
+        if (database != null || saved.isPresent()) service.restoreSnapshot();
+        else service.reconcileDeviceState();
+        service.processEmployeeMonthlyBills();
         service.saveSnapshot();
         simulator = new ScenarioSimulator(service, devices, clock, layout);
         simulator.restoreActiveTrips();

@@ -11,10 +11,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import java.time.YearMonth;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.function.BiPredicate;
+import mia.parking.core.domain.BillingQuote;
 import mia.parking.core.domain.EntryRequest;
 import mia.parking.core.domain.Incident;
 import mia.parking.core.domain.ParkingSession;
@@ -28,7 +26,6 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
 
     /** A cumulative price for a stay up to the specified number of units. */
     public record Tier(Unit unit, int through, BigDecimal amount) { }
-    public record MonthlyCharge(String membershipId, YearMonth period, BigDecimal amount) { }
 
     private static final long HOUR = 3600;
     private static final long DAY = 24 * HOUR;
@@ -41,7 +38,6 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
     private final Map<Unit, TreeMap<Integer, BigDecimal>> rates = new EnumMap<>(Unit.class);
     private final BiPredicate<EntryRequest, Instant> activeMembership;
     private final BigDecimal monthlyTransportFee;
-    private final Map<String, MonthlyCharge> monthlyCharges = new LinkedHashMap<>();
 
     public TariffSettlementPolicy(List<Tier> tiers, BigDecimal monthlyTransportFee,
                                   BiPredicate<EntryRequest, Instant> activeMembership) {
@@ -76,20 +72,13 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
         }
     }
 
-    @Override public synchronized boolean permitsEntry(EntryRequest entry, Instant at) {
+    @Override public boolean permitsEntry(EntryRequest entry, Instant at) {
         if (entry.userCategory() == UserCategory.OCCASIONAL) return true;
         if (entry.subscriptionId() == null || !activeMembership.test(entry, at)) return false;
-        if (entry.userCategory() == UserCategory.PROFESSIONAL_TRANSPORT) {
-            YearMonth period = YearMonth.from(at.atZone(java.time.ZoneOffset.UTC));
-            String key = entry.subscriptionId() + ":" + period;
-            monthlyCharges.putIfAbsent(key, new MonthlyCharge(entry.subscriptionId(), period, monthlyTransportFee));
-        }
         return true;
     }
 
-    public synchronized List<MonthlyCharge> monthlyCharges() {
-        return List.copyOf(monthlyCharges.values());
-    }
+    @Override public BigDecimal transportMonthlyFee() { return monthlyTransportFee; }
 
     @Override public String settlementMethod(ParkingSession session, String requested) {
         return switch (session.entry().userCategory()) {
@@ -104,6 +93,14 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
 
     @Override public SettlementResult settle(ParkingSession session, List<Incident> incidents,
                                                String requested, Instant now) {
+        var quote = quote(session, incidents, now);
+        boolean approved = (DIGITAL.contains(requested == null ? "" : requested) || "AUTO".equals(requested))
+                && (session.entry().userCategory() != UserCategory.OCCASIONAL || !"AUTO".equals(requested));
+        return new SettlementResult(session.id(), quote.parkingFee(), quote.fine(), quote.total(),
+                approved && session.entry().userCategory()!=UserCategory.AIRPORT_EMPLOYEE, approved);
+    }
+
+    @Override public BillingQuote quote(ParkingSession session, List<Incident> incidents, Instant now) {
         Duration parked = session.parkingDurationUntil(now);
         UserCategory category = session.entry().userCategory();
         boolean transportOverLimit = category == UserCategory.PROFESSIONAL_TRANSPORT
@@ -128,10 +125,7 @@ public final class TariffSettlementPolicy implements SettlementPolicy {
         if (transportOverLimit || incidents.stream().anyMatch(i -> i.type() == Incident.Type.PARKING_TIMEOUT)) {
             fine = fine.add(OVERSTAY_FINE);
         }
-        boolean approved = (DIGITAL.contains(requested == null ? "" : requested) || "AUTO".equals(requested))
-                && (category != UserCategory.OCCASIONAL || !"AUTO".equals(requested))
-                && permitsEntry(session.entry(), session.enteredAt());
-        return new SettlementResult(session.id(), fee, fine, fee.add(fine), approved, approved);
+        return new BillingQuote(session.id(), parked, fee, fine, fee.add(fine), session.leftSpaceAt() == null);
     }
 
     private static boolean exceedsPassLimit(Duration parked) {

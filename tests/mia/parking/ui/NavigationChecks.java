@@ -24,7 +24,7 @@ public final class NavigationChecks {
     /** Utility entry. 中文：测试入口不实例化。 */
     private NavigationChecks() { }
     /** Tests both actual airport XML layouts. 中文：验证两套实际机场 XML。 */
-    public static void main(String[] args)throws Exception{for(String airport:List.of("mia","regional")){Path xml=Path.of("files/"+airport+".xml");AirportLayout layout=AirportXmlFixture.read(xml);SwingUtilities.invokeAndWait(()->check(layout,xml));}System.out.println("PASS: "+checks+" wrapping navigation visibility, resizing and module assertions");}
+    public static void main(String[] args)throws Exception{for(String airport:List.of("mia","regional")){Path xml=Path.of("config/"+airport+".xml");AirportLayout layout=AirportXmlFixture.read(xml);SwingUtilities.invokeAndWait(()->check(layout,xml));}System.out.println("PASS: "+checks+" wrapping navigation visibility, resizing and module assertions");}
     /** Exercises full labels and row height at all supported widths. 中文：在所有目标宽度检查完整名称及行高。 */
     private static void check(AirportLayout airport,Path xml){var clock=new SimulationClock(Instant.parse("2026-12-12T04:00:00Z"));var repository=new InMemoryParkingRepository(airport,clock);var devices=new SimulatedDeviceGateway();devices.configure(airport,clock);var service=new DefaultParkingControlService(repository,new InMemorySnapshotStore(),clock,devices,SiteLayoutImporter.offlineTariff(xml,repository));
         try(var simulator=new ScenarioSimulator(service,devices,clock,airport)){var view=new ControlCenterView(service,devices,clock,simulator);pause(view);try{

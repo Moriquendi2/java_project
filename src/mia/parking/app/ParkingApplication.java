@@ -73,14 +73,14 @@ public final class ParkingApplication {
      */
     public static void main(String[] args) {
         AirportLayout selected = DemoAirports.mia();
-        Path directory = applicationDirectory().resolve("files").resolve("runtime");
+        Path directory = applicationDirectory().resolve("runtime");
         Path mysqlConfig = null;
-        Path site = applicationDirectory().resolve("files").resolve("mia.xml");
+        Path site = applicationDirectory().resolve("config").resolve("mia.xml");
         for (String argument : args) {
             if (argument.equals("--demo-airport=regional")) selected = DemoAirports.regional();
             else if (argument.equals("--demo-airport=mia")) selected = DemoAirports.mia();
             else if (argument.startsWith("--data-dir=")) directory = Path.of(argument.substring("--data-dir=".length())).toAbsolutePath();
-            else if (argument.equals("--mysql")) mysqlConfig = applicationDirectory().resolve("files").resolve("database.properties");
+            else if (argument.equals("--mysql")) mysqlConfig = applicationDirectory().resolve("config").resolve("database.properties");
             else if (argument.startsWith("--mysql-config=")) mysqlConfig = Path.of(argument.substring("--mysql-config=".length())).toAbsolutePath();
             else if (argument.startsWith("--site=")) site = Path.of(argument.substring("--site=".length())).toAbsolutePath();
             else throw new IllegalArgumentException("Use --demo-airport=mia|regional or --mysql [--site=PATH], optionally --data-dir=PATH.");

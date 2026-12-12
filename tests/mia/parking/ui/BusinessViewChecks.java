@@ -26,7 +26,7 @@ public final class BusinessViewChecks {
     public static void main(String[] args) throws Exception {
         var clock = new SimulationClock(Instant.parse("2026-12-09T08:00:00Z"));
         var layout = DemoAirports.mia(); var repository = new InMemoryParkingRepository(layout, clock);
-        var policy = SiteLayoutImporter.offlineTariff(Path.of("files/mia.xml"), repository);
+        var policy = SiteLayoutImporter.offlineTariff(Path.of("config/mia.xml"), repository);
         var devices = new SimulatedDeviceGateway(); devices.configure(layout, clock);
         var service = new DefaultParkingControlService(repository, new InMemorySnapshotStore(), clock, devices, policy);
         try (var simulator = new ScenarioSimulator(service, devices, clock)) {

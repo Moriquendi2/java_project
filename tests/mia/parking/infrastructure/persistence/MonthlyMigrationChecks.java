@@ -31,7 +31,7 @@ public final class MonthlyMigrationChecks {
                 execute(s,Files.readString(Path.of("db.sql")).replace("CREATE DATABASE IF NOT EXISTS mia_parking","CREATE DATABASE IF NOT EXISTS "+schema).replace("USE mia_parking","USE "+schema));
             }
             Properties p=new Properties();p.putAll(original);p.setProperty("jdbc.url",base+schema+query);Path config=output.resolve(airport+"-test.properties");try(var out=Files.newOutputStream(config)){p.store(out,"Isolated monthly acceptance only");}
-            var clock=new SimulationClock(Instant.parse("2025-12-10T08:00:00Z"));var repo=new JdbcParkingRepository(config,clock);repo.verifySchema();SiteLayoutImporter.importOnce(repo,Path.of("files/"+airport+".xml"));
+            var clock=new SimulationClock(Instant.parse("2025-12-10T08:00:00Z"));var repo=new JdbcParkingRepository(config,clock);repo.verifySchema();SiteLayoutImporter.importOnce(repo,Path.of("config/"+airport+".xml"));
             var layout=repo.loadAirportLayout();var gateway=new SimulatedDeviceGateway();gateway.configure(layout,clock);
             var service=new DefaultParkingControlService(repo,new InMemorySnapshotStore(),clock,gateway,repo.loadTariff());
             service.createMembership(new Membership("LEGACY-EMP",UserCategory.AIRPORT_EMPLOYEE,clock.now().minusSeconds(1),null,true));

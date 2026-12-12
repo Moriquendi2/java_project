@@ -27,7 +27,7 @@ public final class MonthlyRecoveryChecks {
     public static void main(String[] args) throws Exception {
         if(args.length==4&&args[0].equals("physical-worker")){physicalWorker(Path.of(args[1]),Path.of(args[2]),args[3]);return;}
         if(args.length==1){Path config=Path.of(args[0]);validateTest(config);run(null,config);sqlCrash(config);}
-        else for(String name:List.of("mia","regional"))run(Path.of("files/"+name+".xml"),null);
+        else for(String name:List.of("mia","regional"))run(Path.of("config/"+name+".xml"),null);
         System.out.println("PASS: "+checks+" employee monthly, physical recovery and self-test assertions");
     }
     /** Refuses business schemas. 中文：拒绝在业务库写入测试数据。 */

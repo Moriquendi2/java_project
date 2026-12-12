@@ -11,7 +11,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
 
-/** Opens MySQL connections using the local files/database.properties settings.
+/** Opens MySQL connections using the local config/database.properties settings.
  * 中文：读取本地数据库配置并建立 JDBC 连接。
  */
 public final class DatabaseConnection {
@@ -33,7 +33,7 @@ public final class DatabaseConnection {
         config = config.toAbsolutePath().normalize();
         if (!Files.isRegularFile(config)) {
             throw new IOException("Missing " + config
-                    + ". Copy files/database.properties.example and set your local MySQL credentials.");
+                    + ". Create config/database.properties or pass --mysql-config=PATH and set your local MySQL credentials.");
         }
 
         Properties properties = new Properties();

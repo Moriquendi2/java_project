@@ -1,0 +1,6 @@
+# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+# SQL application settings. Replace placeholders with your local MySQL account.
+# The package includes this template as database.properties; no real password is shipped.
+jdbc.url=jdbc:mysql://localhost:3306/mia_parking?serverTimezone=UTC
+jdbc.username=YOUR_MYSQL_USERNAME
+jdbc.password=YOUR_MYSQL_PASSWORD

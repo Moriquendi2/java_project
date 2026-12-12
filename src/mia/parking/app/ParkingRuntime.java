@@ -92,7 +92,7 @@ public final class ParkingRuntime implements AutoCloseable {
                         : "First simulated site initialization; establishing physical baseline / 首次模拟现场初始化并建立基线");
         devices.attachStateStore(physicalStore,restore||database!=null);
         var tariff = database == null
-                ? SiteLayoutImporter.offlineTariff(ParkingApplication.applicationDirectory().resolve("files")
+                ? SiteLayoutImporter.offlineTariff(ParkingApplication.applicationDirectory().resolve("config")
                         .resolve(layout.id().equals("REG-02") ? "regional.xml" : "mia.xml"),
                         (InMemoryParkingRepository) repository)
                 : database.loadTariff();

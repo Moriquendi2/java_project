@@ -22,9 +22,9 @@ public final class StartupChecks {
                 ? java.nio.file.Path.of(args[1]).toAbsolutePath().normalize() : ApplicationPaths.root();
         if (!ParkingApplication.applicationDirectory().equals(expected))
             throw new AssertionError("Wrong startup root: " + ParkingApplication.applicationDirectory() + "; expected " + expected);
-        if (!ApplicationPaths.resource("mia.xml").equals(expected.resolve("files/mia.xml")))
+        if (!ApplicationPaths.resource("mia.xml").equals(expected.resolve("config/mia.xml")))
             throw new AssertionError("Wrong default XML path");
-        if (!java.nio.file.Files.isRegularFile(ParkingApplication.applicationDirectory().resolve("files/mia.xml")))
+        if (!java.nio.file.Files.isRegularFile(ParkingApplication.applicationDirectory().resolve("config/mia.xml")))
             throw new AssertionError("Startup cannot find MIA XML");
         if (args.length == 2 && args[0].equals("--paths")) {
             System.out.println("PASS: actual startup root and XML from " + expected);

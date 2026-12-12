@@ -4,8 +4,9 @@ out/
 target/
 *.class
 *.iml.bak
-/files/database.properties
-/files/database-test.properties
-/files/runtime/
-/files/runtime-*/
+/config/database.properties
+/config/database-test.properties
+/runtime/
+/runtime-*/
 /dist/
+/config/database-*.properties

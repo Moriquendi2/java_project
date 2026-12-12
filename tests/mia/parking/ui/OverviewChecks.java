@@ -38,8 +38,8 @@ public final class OverviewChecks {
      */
     public static void main(String[] args) throws Exception {
         List<AirportLayout> layouts=new ArrayList<>();
-        if(args.length==0){layouts.add(AirportXmlFixture.read(Path.of("files/mia.xml")));
-            layouts.add(AirportXmlFixture.read(Path.of("files/regional.xml")));layouts.add(edgeCases(14));layouts.add(edgeCases(0));}
+        if(args.length==0){layouts.add(AirportXmlFixture.read(Path.of("config/mia.xml")));
+            layouts.add(AirportXmlFixture.read(Path.of("config/regional.xml")));layouts.add(edgeCases(14));layouts.add(edgeCases(0));}
         else for(String arg:args){
             Path config=Path.of(arg);Properties properties=new Properties();
             try(var input=Files.newInputStream(config)){properties.load(input);}

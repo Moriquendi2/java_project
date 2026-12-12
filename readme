@@ -1,4 +1,8 @@
 Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+Current delivery instructions: README.txt (English), README_zh.txt (中文).
+当前交付与打包说明以以上两份文件为准；下文保留开发历史和验证记录。
+Current paths: config/ for resources; runtime/ for checkpoints. Delivery: files.zip.
+当前资源为 config/，快照为 runtime/；以下是旧版本开发历史，不是当前运行步骤。
 MIA Parking Management / 机场停车管理系统
 
 English quick start (plain Java 21, Swing, Connector/J 9.7.0)

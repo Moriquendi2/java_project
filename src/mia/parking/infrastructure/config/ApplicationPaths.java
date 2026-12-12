@@ -32,15 +32,15 @@ public final class ApplicationPaths {
         if (Files.isRegularFile(code)) return code.getParent();
         for (Path candidate = code; candidate != null; candidate = candidate.getParent()) {
             if (Files.isDirectory(candidate.resolve("src"))
-                    && Files.isDirectory(candidate.resolve("files"))) return candidate;
+                    && Files.isDirectory(candidate.resolve("config"))) return candidate;
         }
-        throw new IllegalStateException("Cannot locate project root containing src/ and files/ above " + code);
+        throw new IllegalStateException("Cannot locate project root containing src/ and config/ above " + code);
     }
 
     /** Resolves a file below the external files directory.
-     * 中文：定位应用根目录 files/ 下的配置、依赖或运行数据。
+     * 中文：定位应用根目录 config/ 下的配置或依赖。
      */
     public static Path resource(String relativePath) {
-        return root().resolve("files").resolve(relativePath);
+        return root().resolve("config").resolve(relativePath);
     }
 }

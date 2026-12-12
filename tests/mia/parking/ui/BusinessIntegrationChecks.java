@@ -30,7 +30,7 @@ public final class BusinessIntegrationChecks {
 
     public static void main(String[] args) throws Exception {
         var clock = new SimulationClock(Instant.parse("2026-12-09T10:00:00Z"));
-        Path xml = Path.of(args.length > 1 ? args[1] : "files/mia.xml");
+        Path xml = Path.of(args.length > 1 ? args[1] : "config/mia.xml");
         boolean sql = args.length > 0 && !args[0].equals("--memory");
         mia.parking.core.port.ParkingRepository repository;
         mia.parking.core.TariffSettlementPolicy tariff;

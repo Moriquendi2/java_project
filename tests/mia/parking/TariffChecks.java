@@ -17,8 +17,8 @@ public final class TariffChecks {
     private static final Instant START = Instant.parse("2026-12-09T08:00:00Z");
 
     public static void main(String[] args) {
-        var tariff = SiteLayoutImporter.offlineTariff(Path.of("files/mia.xml"));
-        var regional = SiteLayoutImporter.offlineTariff(Path.of("files/regional.xml"));
+        var tariff = SiteLayoutImporter.offlineTariff(Path.of("config/mia.xml"));
+        var regional = SiteLayoutImporter.offlineTariff(Path.of("config/regional.xml"));
         check(tariff.settle(visit(UserCategory.OCCASIONAL, Duration.ZERO), List.of(), "CARD", START).total(), "0.00");
         long[] hours = {1, 2, 23, 24, 25, 72, 96, 167, 168, 169, 384};
         String[] prices = {"10", "20", "50", "50", "80", "110", "160", "180", "180", "190", "440"};

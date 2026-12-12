@@ -26,8 +26,8 @@ public final class ApplicationPathsChecks {
         Path sandbox = Files.createTempDirectory(actual.resolve("out/checks"), "paths-");
         Path project = sandbox.resolve("project with spaces");
         Files.createDirectories(project.resolve("src"));
-        Files.createDirectories(project.resolve("files"));
-        Files.copy(ApplicationPaths.resource("mia.xml"), project.resolve("files/mia.xml"));
+        Files.createDirectories(project.resolve("config"));
+        Files.copy(ApplicationPaths.resource("mia.xml"), project.resolve("config/mia.xml"));
         Path compiled = Path.of(ApplicationPathsChecks.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path unrelated = Files.createDirectories(sandbox.resolve("unrelated working directory"));
         for (String output : new String[] {"out/classes", "out/checks", "out/production/java_project"}) {
@@ -44,14 +44,14 @@ public final class ApplicationPathsChecks {
         Path delivery = Files.createDirectories(sandbox.resolve("delivery with spaces"));
         Path jar = Files.createFile(delivery.resolve("project.jar"));
         require(ApplicationPaths.root(jar).equals(delivery), "JAR uses its own directory, not enclosing project");
-        Path missingXml = delivery.resolve("files/mia.xml");
+        Path missingXml = delivery.resolve("config/mia.xml");
         try {
             SiteLayoutImporter.offlineTariff(missingXml);
             throw new AssertionError("Missing XML should fail");
         } catch (java.io.UncheckedIOException expected) {
             require(expected.getMessage().contains(missingXml.toString()), "missing XML reports actual path");
         }
-        Files.createDirectories(delivery.resolve("files"));
+        Files.createDirectories(delivery.resolve("config"));
         Files.copy(ApplicationPaths.resource("mia.xml"), missingXml);
         try (var archive = new JarOutputStream(Files.newOutputStream(jar)); var sources = Files.walk(compiled.resolve("mia"))) {
             for (Path source : sources.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".class")).toList()) {

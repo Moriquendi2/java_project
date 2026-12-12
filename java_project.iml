@@ -14,7 +14,7 @@
     <orderEntry type="module-library">
       <library name="mysql-connector-j-9.7.0">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/files/lib/mysql-connector-j-9.7.0.jar!/" />
+          <root url="jar://$MODULE_DIR$/config/lib/mysql-connector-j-9.7.0.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />

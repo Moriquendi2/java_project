@@ -40,7 +40,7 @@ public final class MembershipBillingChecks {
         /** Starts an isolated fixture, optionally sharing a snapshot. 中文：创建独立现场，可传入旧快照。 */
         Fixture(InMemorySnapshotStore snapshots) {
             this.snapshots = snapshots; hardware.configure(layout, clock);
-            policy = SiteLayoutImporter.offlineTariff(Path.of("files/mia.xml"), repository);
+            policy = SiteLayoutImporter.offlineTariff(Path.of("config/mia.xml"), repository);
             service = new DefaultParkingControlService(repository, snapshots, clock, gateway, policy);
         }
         /** Uses an ordinary isolated snapshot. 中文：创建独立快照仓库。 */

@@ -9,7 +9,7 @@ $output = Join-Path $PSScriptRoot 'out\checks'
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 & javac --release 21 -encoding UTF-8 -d $output ($sourceFiles + $testSources)
 if ($LASTEXITCODE -ne 0) { throw 'JDBC check compilation failed.' }
-$classPath = $output + ';' + (Join-Path $PSScriptRoot 'files\lib\mysql-connector-j-9.7.0.jar')
+$classPath = $output + ';' + (Join-Path $PSScriptRoot 'config\lib\mysql-connector-j-9.7.0.jar')
 Push-Location -LiteralPath $PSScriptRoot
 try {
     & java '-Djava.awt.headless=true' -cp $classPath mia.parking.MonthlyRecoveryChecks $config

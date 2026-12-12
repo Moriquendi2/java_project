@@ -25,7 +25,7 @@ public final class CompactFormChecks {
     private CompactFormChecks() { }
     /** Exercises both configured airports on Swing. 中文：在 Swing 中验证两套机场配置。 */
     public static void main(String[] args)throws Exception{
-        for(String airport:List.of("mia","regional")){var path=Path.of("files/"+airport+".xml");var layout=AirportXmlFixture.read(path);SwingUtilities.invokeAndWait(()->check(layout,path));}
+        for(String airport:List.of("mia","regional")){var path=Path.of("config/"+airport+".xml");var layout=AirportXmlFixture.read(path);SwingUtilities.invokeAndWait(()->check(layout,path));}
         System.out.println("PASS: "+checks+" compact form geometry, drafts and real action assertions");
     }
     /** Covers screen sizes, draft retention and existing submit buttons. 中文：覆盖窗口尺寸、草稿保留及现有提交按钮。 */

@@ -21,7 +21,7 @@ public final class OverviewSummaryChecks {
     /** Exercises both XMLs and a larger zone list on Swing. 中文：在 Swing 中验证两套 XML 及更多分区。 */
     public static void main(String[] args)throws Exception {
         for(String name:List.of("mia","regional")){
-            AirportLayout airport=AirportXmlFixture.read(Path.of("files/"+name+".xml"));
+            AirportLayout airport=AirportXmlFixture.read(Path.of("config/"+name+".xml"));
             SwingUtilities.invokeAndWait(()->check(airport,name));
         }
         System.out.println("PASS: "+checks+" overview summary geometry, event scrolling and reading anchor assertions");

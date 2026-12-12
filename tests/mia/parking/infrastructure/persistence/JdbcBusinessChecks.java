@@ -28,8 +28,8 @@ public final class JdbcBusinessChecks {
             throw new IllegalArgumentException("The explicit database schema name must end in _test.");
         var clock = new SimulationClock(Instant.parse("2026-12-09T08:00:00Z"));
         var repository = new JdbcParkingRepository(config, clock);
-        SiteLayoutImporter.importOnce(repository, Path.of("files/mia.xml"));
-        require(!SiteLayoutImporter.importOnce(repository, Path.of("files/mia.xml")), "second startup must not reimport XML");
+        SiteLayoutImporter.importOnce(repository, Path.of("config/mia.xml"));
+        require(!SiteLayoutImporter.importOnce(repository, Path.of("config/mia.xml")), "second startup must not reimport XML");
         require(repository.loadActiveSessions().isEmpty(), "test database must have no active visits");
         var layout = repository.loadAirportLayout(); var hardware = new SimulatedDeviceGateway(); hardware.configure(layout, clock);
         var service = new DefaultParkingControlService(repository, new InMemorySnapshotStore(), clock, hardware, repository.loadTariff());

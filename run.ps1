@@ -1,4 +1,4 @@
-﻿# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
+# Team 7: Hao Yang, Zexuan Li, Haolin Chen.
 # 中文：先编译项目，再使用编译结果和 JDBC 驱动启动 Swing 应用。
 $ErrorActionPreference = 'Stop'
 
@@ -10,6 +10,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # 中文：组合运行时类路径并启动停车控制台入口类。
-$classPath = (Join-Path $projectRoot 'out\classes') + ';' + (Join-Path $projectRoot 'files\lib\mysql-connector-j-9.7.0.jar')
+$classPath = (Join-Path $projectRoot 'out\classes') + ';' + (Join-Path $projectRoot 'config\lib\mysql-connector-j-9.7.0.jar')
 & java -cp $classPath mia.parking.app.ParkingApplication @args
 exit $LASTEXITCODE

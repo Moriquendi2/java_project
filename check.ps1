@@ -13,7 +13,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.infrastructure.config.ApplicationPathsChecks
     if ($LASTEXITCODE -ne 0) { throw 'Application path checks failed.' }
-    $classPath = $testOutput + ';' + (Join-Path $PSScriptRoot 'files\lib\mysql-connector-j-9.7.0.jar')
+    $classPath = $testOutput + ';' + (Join-Path $PSScriptRoot 'config\lib\mysql-connector-j-9.7.0.jar')
     & java '-Djava.awt.headless=true' -cp $classPath mia.parking.app.StartupChecks --probe
     if ($LASTEXITCODE -ne 0) { throw 'Startup classpath checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.TariffChecks
@@ -28,7 +28,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Business page checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.BusinessIntegrationChecks
     if ($LASTEXITCODE -ne 0) { throw 'Main business navigation checks failed.' }
-    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.BusinessIntegrationChecks --memory files/regional.xml
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.BusinessIntegrationChecks --memory config/regional.xml
     if ($LASTEXITCODE -ne 0) { throw 'Regional main business navigation checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CoreChecks
     if ($LASTEXITCODE -ne 0) { throw 'A-module checks failed.' }

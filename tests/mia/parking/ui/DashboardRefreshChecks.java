@@ -27,7 +27,7 @@ public final class DashboardRefreshChecks {
      * 中文：可选原生模式使用独立内存窗口验证真实焦点转移。 */
     public static void main(String[] args)throws Exception{
         boolean nativeMode=args.length>0&&args[0].equals("--native");
-        for(String airport:List.of("mia","regional"))for(UiLanguage language:UiLanguage.values())check(AirportXmlFixture.read(Path.of("files/"+airport+".xml")),language,nativeMode);
+        for(String airport:List.of("mia","regional"))for(UiLanguage language:UiLanguage.values())check(AirportXmlFixture.read(Path.of("config/"+airport+".xml")),language,nativeMode);
         System.out.println("PASS: "+checks+" dashboard incremental refresh "+(nativeMode?"and native focus":"identity and live data")+" assertions");
     }
     /** Exercises running/paused actions and both successful and rejected entries.

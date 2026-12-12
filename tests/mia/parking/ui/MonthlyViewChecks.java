@@ -25,7 +25,7 @@ public final class MonthlyViewChecks {
         var clock=new SimulationClock(Instant.parse("2026-10-31T08:00:00Z"));
         JdbcParkingRepository repo=null;
         if(args.length>1){Path config=Path.of(args[1]);var p=new java.util.Properties();try(var in=Files.newInputStream(config)){p.load(in);}if(!p.getProperty("jdbc.url","").matches("jdbc:mysql://[^/]+/[A-Za-z0-9_]+_test(?:\\?.*)?"))throw new IllegalArgumentException("Explicit _test schema required");repo=new JdbcParkingRepository(config,clock);}
-        var layout=repo==null?AirportXmlFixture.read(Path.of("files/mia.xml")):repo.loadAirportLayout();
+        var layout=repo==null?AirportXmlFixture.read(Path.of("config/mia.xml")):repo.loadAirportLayout();
         Path dir=Files.createTempDirectory(Path.of("out/checks"),"monthly-ui-").toAbsolutePath();
         var runtime=new ParkingRuntime(layout,dir,false,clock,repo);var service=runtime.service();var devices=runtime.devices();
         String member="UI-EMP-"+java.util.UUID.randomUUID().toString().substring(0,8);

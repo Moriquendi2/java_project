@@ -55,6 +55,13 @@ public final class BusinessIntegrationChecks {
             try {
                 awaitPages(view);
                 require(service.isPersistent() == sql, "actual storage mode");
+                edt(() -> {
+                    var selector=(JComboBox<?>)find(view,"header.language");
+                    require(view.currentLanguage()==UiLanguage.ENGLISH&&selector.getSelectedItem()==UiLanguage.ENGLISH,"default language and selection are English");
+                    require(selector.getItemAt(0)==UiLanguage.ENGLISH&&selector.getItemAt(1)==UiLanguage.CHINESE,"stable dropdown choices");
+                    var original=page(view,"membershipPanel");selector.setSelectedItem(UiLanguage.ENGLISH);
+                    require(original==page(view,"membershipPanel"),"selecting current language does not rebuild pages");
+                });
                 String id = "UI-" + UUID.randomUUID().toString().substring(0, 8);
                 navigate(view, "users"); awaitPages(view);
                 var users = page(view, "membershipPanel");
@@ -70,7 +77,12 @@ public final class BusinessIntegrationChecks {
                 }); awaitPages(view);
                 require(service.getMemberships().stream().anyMatch(m -> m.id().equals(id) && !m.enabled()), "sorted selected membership disabled");
                 edt(() -> { button(users, "membership.new").doClick(); input(users, "membership.id").setText("UNSAVED"); });
-                edt(() -> view.restorePresentation(UiLanguage.ENGLISH, "users")); awaitPages(view);
+                edt(() -> ((JComboBox<?>)find(view,"header.language")).setSelectedItem(UiLanguage.CHINESE)); awaitPages(view);
+                edt(() -> {
+                    require(view.currentModule().equals("users"),"dropdown retains selected page");
+                    require(input(page(view,"membershipPanel"),"membership.id").getText().equals("UNSAVED"),"Chinese selection retains draft");
+                    ((JComboBox<?>)find(view,"header.language")).setSelectedItem(UiLanguage.ENGLISH);
+                }); awaitPages(view);
                 edt(() -> {
                     require(users.disposed, "old language page disposed");
                     require(input(page(view, "membershipPanel"), "membership.id").getText().equals("UNSAVED"), "shell language change preserves editor draft");

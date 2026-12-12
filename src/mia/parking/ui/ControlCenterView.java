@@ -6,8 +6,6 @@ import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Component;
 import java.awt.BasicStroke;
@@ -26,7 +24,6 @@ import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -35,7 +32,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JSeparator;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
-import javax.swing.JToggleButton;
 import javax.swing.JComboBox;
 import javax.swing.JTextField;
 import javax.swing.JSpinner;
@@ -135,7 +131,7 @@ public final class ControlCenterView extends JPanel {
     private String demoFlightNumberDraft = "MI208";
     private String demoFlightTerminalDraft = "";
     private String demoFlightAirlineDraft = "MIA AIR";
-    private UiLanguage language = UiLanguage.CHINESE;
+    private UiLanguage language = UiLanguage.ENGLISH;
     private Consumer<AirportLayout> layoutConsumer;
     private final Timer liveTimer;
     private JScrollPane contentScroll;
@@ -151,7 +147,10 @@ public final class ControlCenterView extends JPanel {
     private final DevicesPanel.State devicesState=new DevicesPanel.State();
     private DevicesPanel devicesPanel;
     private JPanel dashboardMetrics,dashboardOperations;
-    private JLabel dashboardClockLabel,footerClock;
+    private OverviewSummaryPanel overviewSummary;
+    private final OverviewSummaryPanel.State overviewSummaryState = new OverviewSummaryPanel.State();
+    private JLabel dashboardClockLabel,footerClock,dashboardEntryFeedback;
+    private JComboBox<Integer> dashboardRate;
     private final Timer animationTimer;
     private List<DeviceSnapshot> lastDevices=List.of();
     private final AirportLayout airport;
@@ -276,96 +275,65 @@ public final class ControlCenterView extends JPanel {
         right.setOpaque(false);
         right.add(statusDot);
         right.add(status);
-        ButtonGroup languageGroup = new ButtonGroup();
-        right.add(languageToggle(UiLanguage.CHINESE, "中文", languageGroup));
-        right.add(languageToggle(UiLanguage.ENGLISH, "English", languageGroup));
+        right.add(languageSelector());
 
         header.add(left, BorderLayout.WEST);
         header.add(right, BorderLayout.EAST);
         return header;
     }
 
-    /**
-     * 中文：创建一个语言选项按钮并加入按钮组。
-     */
-    private JToggleButton languageToggle(UiLanguage choice, String caption, ButtonGroup group) {
-        JToggleButton button = new JToggleButton(caption, language == choice);
-        button.setFont(UiTheme.SMALL_BOLD);
-        button.setFocusPainted(false);
-        button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(UiTheme.LINE),
-                BorderFactory.createEmptyBorder(5, 8, 5, 8)));
-        button.setForeground(language == choice ? UiTheme.BLUE : UiTheme.MUTED);
-        button.setBackground(language == choice ? new Color(246, 249, 255) : UiTheme.SURFACE);
-        group.add(button);
-        button.addActionListener(event -> {
-            if (button.isSelected() && language != choice) {
+    /** Switches language using one compact native selector. 中文：使用紧凑原生下拉框切换语言。 */
+    private JComboBox<UiLanguage> languageSelector() {
+        JComboBox<UiLanguage> selector = new JComboBox<>(new UiLanguage[]{UiLanguage.ENGLISH, UiLanguage.CHINESE});
+        selector.setName("header.language");
+        selector.setFont(UiTheme.SMALL_BOLD);
+        selector.setForeground(UiTheme.BLUE);
+        selector.setBackground(UiTheme.SURFACE);
+        selector.setPreferredSize(new Dimension(110, 30));
+        selector.setToolTipText(bilingual("语言", "Language"));
+        selector.getAccessibleContext().setAccessibleName(bilingual("语言", "Language"));
+        selector.setRenderer((list, item, index, selected, focus) ->
+                new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(list,
+                        item == UiLanguage.CHINESE ? "中文" : item == UiLanguage.ENGLISH ? "English" : "", index, selected, focus));
+        selector.setSelectedItem(language);
+        selector.addActionListener(event -> {
+            UiLanguage choice = (UiLanguage) selector.getSelectedItem();
+            if (choice != null && language != choice) {
                 language = choice;
                 rebuildInterface();
                 if(javax.swing.SwingUtilities.getWindowAncestor(this) instanceof javax.swing.JFrame frame)
                     frame.setTitle(airport.name()+" · "+text("brand.operator"));
             }
         });
-        return button;
+        return selector;
     }
 
     /**
-     * 中文：构建可横向滚动的模块导航栏。
+     * Builds wrapping full-label navigation. 中文：构建完整名称自动换行的导航栏。
      */
-    private JScrollPane buildNavigation() {
-        JPanel row = new JPanel(new GridBagLayout());
-        row.setBackground(UiTheme.SURFACE);
-        row.setBorder(BorderFactory.createEmptyBorder(0, 24, 0, 24));
-
+    private JPanel buildNavigation() {
+        WrappingNavigation navigation = new WrappingNavigation();
         for (int index = 0; index < MODULE_GROUPS.size(); index++) {
-            ModuleGroup group = MODULE_GROUPS.get(index);
-            JPanel groupPanel = new JPanel(new BorderLayout());
-            groupPanel.setBackground(UiTheme.SURFACE);
-            if (index > 0) {
-                groupPanel.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createMatteBorder(0, 1, 0, 0, UiTheme.LINE),
-                        BorderFactory.createEmptyBorder(0, 12, 0, 0)));
-            }
-
-            JPanel buttons = new JPanel(new GridLayout(1, group.modules().size(), 2, 0));
-            buttons.setBackground(UiTheme.SURFACE);
-            for (Module module : group.modules()) {
+            for (Module module : MODULE_GROUPS.get(index).modules()) {
                 JButton button = new UiButton(text(module.titleKey()));
                 button.setFont(UiTheme.SMALL_BOLD);
-                button.putClientProperty("navigation",true);
-                button.setIcon(new UiIcon(module.id(),17));
-                button.setIconTextGap(8);
+                button.putClientProperty("navigation", true);
+                button.setIcon(new UiIcon(module.id(), 17));
+                button.setIconTextGap(6);
                 button.setPreferredSize(new Dimension(button.getFontMetrics(UiTheme.SMALL_BOLD)
-                        .stringWidth(button.getText()) + 52, 52));
+                        .stringWidth(button.getText()) + 43, 44));
+                button.setToolTipText(text(module.descriptionKey()));
                 button.setFocusPainted(false);
                 button.setContentAreaFilled(true);
                 button.setOpaque(true);
                 button.setBorder(BorderFactory.createMatteBorder(0, 0, 3, 0, UiTheme.SURFACE));
                 button.addActionListener(event -> openModule(module.id()));
                 navigationButtons.put(module.id(), button);
-                buttons.add(button);
+                navigation.addModule(button, index);
             }
-            groupPanel.add(buttons, BorderLayout.CENTER);
-
-            GridBagConstraints constraints = new GridBagConstraints();
-            constraints.gridx = index;
-            constraints.gridy = 0;
-            constraints.weightx = (double) group.modules().size() / MODULES.size();
-            constraints.weighty = 1;
-            constraints.fill = GridBagConstraints.BOTH;
-            row.add(groupPanel, constraints);
         }
-
-        row.setPreferredSize(new Dimension(Math.max(1160, row.getPreferredSize().width), 52));
-        JScrollPane navigation = new JScrollPane(row,
-                JScrollPane.VERTICAL_SCROLLBAR_NEVER,
-                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
-        navigation.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, UiTheme.LINE));
-        navigation.getViewport().setBackground(UiTheme.SURFACE);
-        navigation.getHorizontalScrollBar().setUnitIncrement(24);
         return navigation;
     }
-
     /**
      * 中文：构建控制中心底部说明区域。
      */
@@ -453,7 +421,8 @@ public final class ControlCenterView extends JPanel {
                     replaceData(dashboardMetrics,buildMetrics());replaceData(dashboardOperations,buildOperationsPanels());
                     dashboardMap.update(snapshot,trips,equipment);
                 }
-                if(dashboardClockLabel!=null)dashboardClockLabel.setText(simulationStatusText());
+                if(dashboardClockLabel!=null){dashboardClockLabel.setText(simulationStatusText());dashboardClockLabel.setForeground(simulator.isRunning()?UiTheme.GREEN:UiTheme.MUTED);}
+                if(dashboardRate!=null&&!java.util.Objects.equals(dashboardRate.getSelectedItem(),simulator.settings().timeMultiplier()))dashboardRate.setSelectedItem(simulator.settings().timeMultiplier());
             }
             case "devices" -> devicesPanel.refresh();
             case "logs" -> { if (++refreshCount % 10 == 0) statisticsPanel.refreshData(); }
@@ -546,24 +515,39 @@ public final class ControlCenterView extends JPanel {
         styleActionButton(pause, UiTheme.AMBER);
         styleActionButton(step, UiTheme.CYAN);
         styleActionButton(vehicle, UiTheme.BLUE);
-        start.addActionListener(event -> { simulator.start(); refreshPage("dashboard"); });
-        pause.addActionListener(event -> { simulator.pause(); refreshPage("dashboard"); });
-        step.addActionListener(event -> { simulator.step(); refreshPage("dashboard"); });
+        start.setName("dashboard.start");pause.setName("dashboard.pause");step.setName("dashboard.step");
+        start.addActionListener(event -> { simulator.start(); refreshLivePage(); });
+        pause.addActionListener(event -> { simulator.pause(); refreshLivePage(); });
+        step.addActionListener(event -> { simulator.step(); refreshLivePage(); });
         vehicle.addActionListener(event -> openModule("vehicles"));
         controls.add(start);
         controls.add(pause);
         controls.add(step);
         controls.add(vehicle);
-        JButton spawn=new UiButton(text("dashboard.spawn"));spawn.addActionListener(event->{simulator.startScenario(SimulationSettings.Anomaly.NONE);refreshPage("dashboard");});controls.add(spawn);
+        JButton spawn=new UiButton(text("dashboard.spawn"));spawn.setName("dashboard.spawn");spawn.addActionListener(event->{
+            EntryResult result=simulator.simulateEntry();
+            String reason=result.accepted()?null:switch(result.message()){
+                case "The configured concurrent vehicle limit has been reached." -> "dashboard.entry.limit";
+                case "No qualified space is available; try another area or wait." -> "dashboard.entry.space";
+                case "The selected entry gate or terminal is offline.", "The entrance equipment is offline." -> "dashboard.entry.offline";
+                default -> "dashboard.entry.failed";
+            };
+            dashboardEntryFeedback.setText(reason==null?"":text(reason));
+            refreshLivePage();
+        });controls.add(spawn);
         JButton inject=new UiButton(text("dashboard.inject"));inject.addActionListener(event->{
             JComboBox<SimulationSettings.Anomaly> choices=new JComboBox<>(java.util.Arrays.stream(SimulationSettings.Anomaly.values()).filter(a->a!=SimulationSettings.Anomaly.NONE).toArray(SimulationSettings.Anomaly[]::new));
             choices.setRenderer((list,item,index,selected,focus)->new javax.swing.DefaultListCellRenderer().getListCellRendererComponent(list,anomalyText(item),index,selected,focus));
             if(javax.swing.JOptionPane.showConfirmDialog(this,choices,text("dashboard.inject"),javax.swing.JOptionPane.OK_CANCEL_OPTION)==javax.swing.JOptionPane.OK_OPTION)
-                simulator.startScenario((SimulationSettings.Anomaly)choices.getSelectedItem());refreshPage("dashboard");});controls.add(inject);
+                simulator.startScenario((SimulationSettings.Anomaly)choices.getSelectedItem());refreshLivePage();});inject.setName("dashboard.inject");controls.add(inject);
         JComboBox<Integer> rate=simulationSpeedSelector(simulator.settings().timeMultiplier());
-        rate.setToolTipText(text("sim.time"));rate.addActionListener(event->{var current=simulator.settings();simulator.configure(new SimulationSettings(current.maxConcurrentVehicles(),current.arrivalIntervalSeconds(),
+        dashboardRate=rate;
+        rate.setToolTipText(text("sim.time"));rate.addActionListener(event->{var current=simulator.settings();if(java.util.Objects.equals(rate.getSelectedItem(),current.timeMultiplier()))return;simulator.configure(new SimulationSettings(current.maxConcurrentVehicles(),current.arrivalIntervalSeconds(),
                 current.parkingDurationMinutes(),current.travelDurationMinutes(),(Integer)rate.getSelectedItem(),current.zoneWeights(),current.anomalyPercent(),current.anomaly()));});controls.add(rate);
         JPanel bottom=new JPanel(new BorderLayout());bottom.setOpaque(false);bottom.add(scene,BorderLayout.NORTH);bottom.add(controls,BorderLayout.CENTER);
+        dashboardEntryFeedback=label("",12,UiTheme.RED,false);
+        dashboardEntryFeedback.setName("dashboard.entry.feedback");
+        bottom.add(dashboardEntryFeedback,BorderLayout.SOUTH);
         panel.add(bottom, BorderLayout.SOUTH);
         panel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 760));
         return panel;
@@ -869,7 +853,7 @@ public final class ControlCenterView extends JPanel {
         page.add(editLayout);
         page.add(Box.createVerticalStrut(12));
         SimulationSettings settings = simulationDraft == null ? simulator.settings() : simulationDraft;
-        JPanel controls = panelColumn();
+        JPanel controls = new CompactForm.Card();
         controls.add(panelHeading(text("sim.controls"), text("sim.controls.note")));
         controls.add(Box.createVerticalStrut(14));
         JSpinner concurrent = spinner(settings.maxConcurrentVehicles(), 1, 100, 1);
@@ -892,16 +876,15 @@ public final class ControlCenterView extends JPanel {
         }
         multiplier.addActionListener(event -> preserveDraft.run());
         anomaly.addActionListener(event -> preserveDraft.run());
-        JPanel form = new JPanel(new GridLayout(0, 2, 12, 8));
-        form.setOpaque(false);
-        addSetting(form, text("sim.concurrent"), concurrent);
-        addSetting(form, text("sim.arrival"), arrival);
-        addSetting(form, text("sim.stay"), stay);
-        addSetting(form, text("sim.travel"), drive);
-        addSetting(form, text("sim.time"), multiplier);
-        addSetting(form, text("sim.anomaly"), anomaly);
-        addSetting(form, text("sim.anomalyRate"), anomalyRate);
-        zoneWeights.forEach((id,input)->addSetting(form,text("sim.zone.weight").formatted(zoneName(id)),input));
+        CompactForm form = new CompactForm("simulation.parameters");
+        var traffic=form.group(bilingual("车辆流量", "Vehicle flow"));
+        traffic.field(text("sim.concurrent"),concurrent);traffic.field(text("sim.arrival"),arrival);
+        var timing=form.group(bilingual("停车与时间", "Parking and time"));
+        timing.field(text("sim.stay"),stay);timing.field(text("sim.travel"),drive);timing.field(text("sim.time"),multiplier);
+        var anomalies=form.group(bilingual("异常设置", "Anomaly settings"));
+        anomalies.field(text("sim.anomaly"),anomaly);anomalies.field(text("sim.anomalyRate"),anomalyRate);
+        var weights=form.group(bilingual("分区权重", "Zone weights"));
+        zoneWeights.forEach((id,input)->weights.field(text("sim.zone.weight").formatted(zoneName(id)),input));
         controls.add(form);
         controls.add(Box.createVerticalStrut(14));
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -933,11 +916,11 @@ public final class ControlCenterView extends JPanel {
         buttons.add(start);
         buttons.add(pause);
         buttons.add(step);
+        buttons.setAlignmentX(LEFT_ALIGNMENT);fitHeight(buttons);
         controls.add(buttons);
         controls.add(Box.createVerticalStrut(12));
         simulationStatusLabel = label(simulationStatusText(), 11, UiTheme.MUTED, false);
         controls.add(simulationStatusLabel);
-        fitHeight(controls);
         page.add(controls);
         javax.swing.JCheckBox monthlyDebit = new javax.swing.JCheckBox(language == UiLanguage.CHINESE ? "员工月结模拟扣款成功（取消则失败）" : "Approve simulated employee monthly debit (unchecked: decline)", devices.monthlyDebitApproved());
         monthlyDebit.setName("simulation.monthlyDebit"); monthlyDebit.setOpaque(false);
@@ -1292,7 +1275,7 @@ public final class ControlCenterView extends JPanel {
     }
 
     private JPanel buildVehicleEntryForm() {
-        JPanel panel = panelColumn();
+        JPanel panel = new CompactForm.Card();
         panel.add(panelHeading(text("vehicle.entry.title"), text("vehicle.entry.note")));
         panel.add(Box.createVerticalStrut(12));
         JTextField plate = new JTextField(vehiclePlateDraft);
@@ -1332,27 +1315,23 @@ public final class ControlCenterView extends JPanel {
         accessible.addActionListener(event -> vehicleAccessibleDraft = accessible.isSelected());
         charging.addActionListener(event -> vehicleChargingDraft = charging.isSelected());
 
-        JPanel fields = new JPanel(new GridLayout(0, 2, 12, 8));
-        fields.setOpaque(false);
-        addSetting(fields, text("vehicle.plate"), plate);
-        addSetting(fields, language == UiLanguage.CHINESE ? "车辆类型" : "Vehicle type", vehicleType);
-        addSetting(fields, text("vehicle.category"), category);
-        addSetting(fields, text("vehicle.terminal"), terminal);
-        addSetting(fields, text("vehicle.gate"), gate);
-        addSetting(fields, text("vehicle.flight"), flight);
-        addSetting(fields, text("vehicle.duration"), duration);
-        addSetting(fields,text("detail.subscription"),subscription);
-        fields.add(accessible);
-        fields.add(charging);
+        CompactForm fields = new CompactForm("vehicle.parameters");
+        var identity=fields.group(bilingual("车辆与用户", "Vehicle and user"));
+        identity.field(text("vehicle.plate"),plate);identity.field(bilingual("车辆类型", "Vehicle type"),vehicleType);
+        identity.field(text("vehicle.category"),category);identity.field(text("detail.subscription"),subscription);
+        var journey=fields.group(bilingual("行程信息", "Journey information"));
+        journey.field(text("vehicle.gate"),gate);journey.field(text("vehicle.terminal"),terminal);
+        journey.field(text("vehicle.flight"),flight);journey.field(text("vehicle.duration"),duration);
         panel.add(fields);
+        JPanel facilities=new JPanel(new FlowLayout(FlowLayout.LEFT,12,0));facilities.setOpaque(false);facilities.setAlignmentX(LEFT_ALIGNMENT);
+        facilities.add(accessible);facilities.add(charging);fitHeight(facilities);panel.add(Box.createVerticalStrut(12));panel.add(facilities);
 
         JButton register = new UiButton(text("vehicle.register"));
         styleActionButton(register, UiTheme.BLUE);
         register.addActionListener(event -> registerVehicle(plate, flight, category, terminal, gate,
                 duration, accessible, charging));
         panel.add(Box.createVerticalStrut(10));
-        panel.add(register);
-        fitHeight(panel);
+        JPanel actions=new JPanel(new FlowLayout(FlowLayout.LEFT,0,0));actions.setOpaque(false);actions.setAlignmentX(LEFT_ALIGNMENT);actions.add(register);fitHeight(actions);panel.add(actions);
         return panel;
     }
 
@@ -1547,146 +1526,12 @@ public final class ControlCenterView extends JPanel {
      * 中文：组合分区概览面板和事件面板。
      */
     private JPanel buildOperationsPanels() {
-        JPanel panels = new JPanel(new GridLayout(1, 2, 16, 0));
-        panels.setOpaque(false);
-        panels.setMaximumSize(new Dimension(Integer.MAX_VALUE, 330));
-        panels.setAlignmentX(LEFT_ALIGNMENT);
-        panels.add(buildZonePanel());
-        panels.add(buildEventsPanel());
-        return panels;
+        if (overviewSummary != null) overviewSummary.capture();
+        overviewSummary = new OverviewSummaryPanel(airport, snapshot, language, overviewSummaryState);
+        return overviewSummary;
     }
 
-    /**
-     * 中文：构建分区占用情况及状态图例。
-     */
-    private JPanel buildZonePanel() {
-        JPanel panel = panelColumn();
-        panel.add(panelHeading(text("panel.zones"), text("panel.zones.subtitle")));
-        panel.add(Box.createVerticalStrut(18));
-        for (int index = 0; index < snapshot.zones().size(); index++) {
-            ZoneSnapshot zone = snapshot.zones().get(index);
-            int occupancy = zone.occupancyPercent();
-            Color color = occupancy >= 90 ? new Color(205, 76, 86)
-                    : occupancy >= 80 ? UiTheme.AMBER : occupancy >= 50 ? UiTheme.BLUE : UiTheme.GREEN;
-            String state = occupancy >= 90 ? text("zone.capacity.critical")
-                    : occupancy >= 80 ? text("zone.capacity.warning") : text("zone.capacity.normal");
-            panel.add(zoneRow(zoneName(zone.zoneId()),
-                    text("zone.capacity.detail").formatted(zone.totalSpaces(),
-                            availableSpaceCount(zone.zoneId()), state),
-                    occupancy, color));
-            if (index + 1 < snapshot.zones().size()) {
-                panel.add(Box.createVerticalStrut(15));
-            }
-        }
-        panel.add(Box.createVerticalStrut(20));
-
-        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
-        legend.setOpaque(false);
-        legend.add(legendItem(spaceStatusColor(ParkingSpaceStatus.FREE), text("legend.free")));
-        legend.add(legendItem(UiTheme.GREEN, text("legend.allocated")));
-        legend.add(legendItem(UiTheme.AMBER, text("legend.warning")));
-        panel.add(legend);
-        return panel;
-    }
-
-    private long availableSpaceCount(String zoneId) {
-        return snapshot.spaces().stream().filter(space -> space.zoneId().equals(zoneId)
-                && space.enabled() && space.status() == ParkingSpaceStatus.FREE).count();
-    }
-
-    /**
-     * 中文：构建显示分区信息和占用进度的行组件。
-     */
-    private JPanel zoneRow(String name, String detail, int occupancy, Color color) {
-        JPanel row = new JPanel();
-        row.setOpaque(false);
-        row.setLayout(new BoxLayout(row, BoxLayout.Y_AXIS));
-
-        JPanel labels = new JPanel(new BorderLayout());
-        labels.setOpaque(false);
-        JLabel zoneName = label(name, 12, new Color(36, 59, 88), true);
-        JLabel zoneDetail = label(detail, 10, new Color(135, 149, 168), false);
-        JPanel zoneNameGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-        zoneNameGroup.setOpaque(false);
-        zoneNameGroup.add(zoneName);
-        zoneNameGroup.add(Box.createHorizontalStrut(9));
-        zoneNameGroup.add(zoneDetail);
-        labels.add(zoneNameGroup, BorderLayout.WEST);
-        labels.add(label(occupancy + "%", 12, new Color(36, 59, 88), true), BorderLayout.EAST);
-
-        JProgressBar progress = new JProgressBar(0, 100);
-        progress.setValue(occupancy);
-        progress.setStringPainted(false);
-        progress.setBorderPainted(false);
-        progress.setForeground(color);
-        progress.setBackground(new Color(237, 241, 246));
-        progress.setPreferredSize(new Dimension(120, 8));
-        progress.setMaximumSize(new Dimension(Integer.MAX_VALUE, 8));
-        row.add(labels);
-        row.add(Box.createVerticalStrut(8));
-        row.add(progress);
-        return row;
-    }
-
-    /**
-     * 中文：构建状态图例中的颜色标识项。
-     */
-    private JPanel legendItem(Color color, String text) {
-        JPanel item = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        item.setOpaque(false);
-        JLabel dot = label("●", 10, color, true);
-        item.add(dot);
-        item.add(label(text, 10, UiTheme.MUTED, false));
-        return item;
-    }
-
-    /**
-     * 中文：构建近期事件列表或无事件时的示例内容。
-     */
-    private JPanel buildEventsPanel() {
-        JPanel panel = panelColumn();
-        panel.add(panelHeading(text("panel.events"), text("panel.events.subtitle")));
-        panel.add(Box.createVerticalStrut(18));
-        if (snapshot.recentIncidents().isEmpty()) {
-            panel.add(eventRow("--:--", text("demo.started"), text("demo.sample.data"), UiTheme.GREEN));
-        } else {
-            for (int index = 0; index < snapshot.recentIncidents().size(); index++) {
-                Incident incident = snapshot.recentIncidents().get(index);
-                String time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-                        .withZone(java.time.ZoneId.systemDefault()).format(incident.occurredAt());
-                panel.add(eventRow(time, UiText.incidentTitle(language, incident.type()),
-                        UiText.incidentMessage(language, incident), UiTheme.AMBER));
-                if (index + 1 < snapshot.recentIncidents().size()) {
-                    panel.add(new JSeparator());
-                }
-            }
-        }
-        return panel;
-    }
-
-    /**
-     * 中文：构建包含时间、标题和详情的事件行。
-     */
-    private JPanel eventRow(String time, String title, String detail, Color color) {
-        JPanel row = new JPanel(new BorderLayout(10, 0));
-        row.setOpaque(false);
-        row.setBorder(BorderFactory.createEmptyBorder(8, 0, 8, 0));
-        row.add(label("●", 10, color, true), BorderLayout.WEST);
-
-        JPanel copy = new JPanel();
-        copy.setOpaque(false);
-        copy.setLayout(new BoxLayout(copy, BoxLayout.Y_AXIS));
-        copy.add(label(title, 11, new Color(52, 75, 103), true));
-        copy.add(Box.createVerticalStrut(5));
-        copy.add(label(detail, 10, new Color(132, 147, 167), false));
-        row.add(copy, BorderLayout.CENTER);
-        row.add(label(time, 10, new Color(135, 149, 168), false), BorderLayout.EAST);
-        return row;
-    }
-
-    /**
-     * 中文：创建采用共用样式的纵向面板。
-     */
+    /** Creates a shared vertical card. 中文：创建共用纵向卡片。 */
     private JPanel panelColumn() {
         JPanel panel = new JPanel();
         panel.setBackground(UiTheme.SURFACE);
@@ -1758,7 +1603,7 @@ public final class ControlCenterView extends JPanel {
 
     /** Builds current alert rows and actions. 中文：构建当前告警及跟进操作。 */
     private JPanel buildSecurityAlerts() {
-        JPanel alertPanel = panelColumn();
+        JPanel alertPanel = new CompactForm.Card();
         alertPanel.add(panelHeading(text("security.alerts"), text("security.alerts.note")));
         alertPanel.add(Box.createVerticalStrut(10));
         JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
@@ -1780,19 +1625,22 @@ public final class ControlCenterView extends JPanel {
                 if (index + 1 < incidents.size()) alertPanel.add(new JSeparator());
             }
         }
-        fitHeight(alertPanel);
         return alertPanel;
     }
 
     /** Builds a report form and preserves its draft across live refreshes. 中文：创建巡逻报告表单并保留自动刷新的未提交内容。 */
     private JPanel buildPatrolReportForm() {
-        JPanel panel = panelColumn();
+        JPanel panel = new CompactForm.Card();
         panel.add(panelHeading(text("patrol.form"), text("patrol.form.note")));
         panel.add(Box.createVerticalStrut(12));
 
         JTextField spaceField = new JTextField(patrolSpaceDraft);
         JTextField plateField = new JTextField(patrolPlateDraft);
-        JTextField noteField = new JTextField(patrolNoteDraft);
+        ReportTextArea noteField = new ReportTextArea(patrolNoteDraft,true);
+        noteField.setName("patrol.note");
+        noteField.setToolTipText(bilingual("支持换行，最多 1000 个字符；Tab 移到下一项。", "Multiline, up to 1000 characters. Tab moves to the next control."));
+        noteField.getAccessibleContext().setAccessibleName(text("patrol.note"));
+        JScrollPane noteScroll = new JScrollPane(noteField,JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         JComboBox<Incident.Type> typeField = new JComboBox<>(new Incident.Type[]{
                 Incident.Type.PATROL_REPORT,
                 Incident.Type.MISPARKING,
@@ -1809,19 +1657,18 @@ public final class ControlCenterView extends JPanel {
         listen(noteField, value -> patrolNoteDraft = value);
         typeField.addActionListener(event -> patrolTypeDraft = (Incident.Type) typeField.getSelectedItem());
 
-        JPanel fields = new JPanel(new GridLayout(0, 2, 12, 8));
-        fields.setOpaque(false);
-        addSetting(fields, text("patrol.space"), spaceField);
-        addSetting(fields, text("patrol.plate"), plateField);
-        addSetting(fields, text("patrol.type"), typeField);
-        addSetting(fields, text("patrol.note"), noteField);
+        CompactForm fields = new CompactForm("patrol.parameters");
+        var identity=fields.group(bilingual("关联对象与事件", "Related vehicle and event"));
+        identity.field(text("patrol.space"),spaceField);identity.field(text("patrol.plate"),plateField);identity.field(text("patrol.type"),typeField);
+        fields.group(bilingual("报告内容", "Report details")).field(text("patrol.note"),noteScroll,580);
         panel.add(fields);
 
         JButton submit = new UiButton(text("patrol.submit"));
         styleActionButton(submit, UiTheme.BLUE);
         submit.addActionListener(event -> {
-            if (patrolNoteDraft.isBlank()) {
-                javax.swing.JOptionPane.showMessageDialog(this, text("patrol.noteRequired"),
+            String noteError=ReportTextArea.error(patrolNoteDraft,language);
+            if (noteError!=null) {
+                javax.swing.JOptionPane.showMessageDialog(this, noteError,
                         text("security.title"), javax.swing.JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -1837,12 +1684,13 @@ public final class ControlCenterView extends JPanel {
             patrolNoteDraft = "";
             refreshPage("security");
         });
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         actions.setOpaque(false);
+        actions.setAlignmentX(LEFT_ALIGNMENT);
         actions.add(submit);
+        fitHeight(actions);
         panel.add(Box.createVerticalStrut(10));
         panel.add(actions);
-        fitHeight(panel);
         return panel;
     }
 
@@ -1871,7 +1719,8 @@ public final class ControlCenterView extends JPanel {
         String message = incident.type() == Incident.Type.PATROL_REPORT
                 ? incident.message() : UiText.incidentMessage(language, incident);
         detail.add(Box.createVerticalStrut(4));
-        detail.add(label(message, 11, UiTheme.MUTED, false));
+        if(incident.type()==Incident.Type.PATROL_REPORT){ReportTextArea paragraph=new ReportTextArea(message,false);paragraph.setName("patrol.message");detail.add(paragraph);}
+        else detail.add(label(message, 11, UiTheme.MUTED, false));
         detail.add(Box.createVerticalStrut(4));
         detail.add(label(incidentDetails(incident), 10, UiTheme.MUTED, false));
         String assignedPatrol = patrolAssignments.get(incident.id());
@@ -1921,7 +1770,7 @@ public final class ControlCenterView extends JPanel {
     }
 
     /** Keeps form drafts synchronized with document edits. 中文：将文本框修改同步到页面状态。 */
-    private void listen(JTextField field, Consumer<String> update) {
+    private void listen(javax.swing.text.JTextComponent field, Consumer<String> update) {
         field.getDocument().addDocumentListener(new DocumentListener() {
             /** Saves insertions made to a draft field. 中文：保存文本框新增内容。 */
             @Override

@@ -22,7 +22,7 @@ public record SimulationSettings(
 
     /** Returns a safe default preset. 中文：创建适用于默认 MIA 演示布局的初始参数。 */
     public static SimulationSettings defaults() {
-        return new SimulationSettings(8, 8, 30, 3, 4, 33, 34, 33, 10, Anomaly.MISPARK);
+        return new SimulationSettings(100, 48, 30, 3, 4, 33, 34, 33, 10, Anomaly.MISPARK);
     }
 
     /** Preserves the old MIA demonstration constructor. 中文：兼容旧 MIA 演示构造入口。 */

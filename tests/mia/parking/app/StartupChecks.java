@@ -49,6 +49,11 @@ public final class StartupChecks {
                     .filter(candidate -> candidate.getTitle().endsWith(" · Parking Operations"))
                     .findFirst().orElseThrow(() -> new AssertionError("Parking window did not become visible"));
             System.out.println("PASS: native window visible: " + frame.getTitle());
+            if (!(frame instanceof javax.swing.JFrame window)
+                    || !(window.getContentPane() instanceof mia.parking.ui.ControlCenterView view)
+                    || view.currentLanguage() != mia.parking.ui.UiLanguage.ENGLISH)
+                throw new AssertionError("Native startup must default to English");
+            System.out.println("PASS: native startup defaults to English");
             frame.dispatchEvent(new WindowEvent(frame, WindowEvent.WINDOW_CLOSING));
         });
     }

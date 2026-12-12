@@ -36,6 +36,14 @@ try {
     # 中文：验证 XML 总览几何、缩放点击及沿路车辆动画。
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.OverviewChecks
     if ($LASTEXITCODE -ne 0) { throw 'Overview layout checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.OverviewSummaryChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Overview summary checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.CompactFormChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Compact form checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.NavigationChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Wrapping navigation checks failed.' }
+    & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ui.DashboardRefreshChecks
+    if ($LASTEXITCODE -ne 0) { throw 'Dashboard incremental refresh checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.CrashRecoveryChecks
     if ($LASTEXITCODE -ne 0) { throw 'Cross-process JVM recovery checks failed.' }
     & java '-Djava.awt.headless=true' -cp $testOutput mia.parking.ScenarioChecks

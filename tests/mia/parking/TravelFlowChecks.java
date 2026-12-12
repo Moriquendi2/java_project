@@ -28,7 +28,17 @@ public final class TravelFlowChecks {
      * 中文：独立于界面和流程标志统计真实成功设备事件。
      */
     private static final class Hardware extends SimulatedDeviceGateway {
-        int arrivals;
+        int arrivals, departures, paymentAttempts, payments;
+        boolean declinePayment;
+        @Override public synchronized SpaceEvent detectDeparture(String space,String plate){
+            SpaceEvent result=super.detectDeparture(space,plate);if(result!=null)departures++;return result;
+        }
+        @Override public synchronized boolean capturePayment(String gate,String method){
+            paymentAttempts++;
+            boolean accepted=!declinePayment&&super.capturePayment(gate,method);
+            if(accepted)payments++;
+            return accepted;
+        }
         /** Counts confirmed sensor arrivals only. 中文：仅统计传感器确认成功的入位。 */
         @Override public synchronized SpaceEvent detectArrival(String space,String plate){
             SpaceEvent result=super.detectArrival(space,plate);if(result!=null)arrivals++;return result;
@@ -54,10 +64,11 @@ public final class TravelFlowChecks {
         /** Disables new arrivals while two manual visits remain active. 中文：手动车辆占满并发名额时不生成额外车辆。 */
         void configure(int maximum){simulator.configure(new SimulationSettings(maximum,3600,30,3,1,Map.of(layout.zones().getLast().id(),1),0,SimulationSettings.Anomaly.NONE));}
         /** Enters a vehicle bound for the final configured zone. 中文：登记前往最后一个配置分区的车辆。 */
-        EntryResult enter(String plate){
+        EntryResult enter(String plate){return enter(plate,Duration.ofHours(3));}
+        EntryResult enter(String plate,Duration stay){
             var gate=layout.gates().stream().filter(AirportLayout.Gate::entryAllowed).findFirst().orElseThrow();
             var result=simulator.registerVehicle(new EntryRequest(plate,"CAR",UserCategory.OCCASIONAL,null,gate.id(),null,
-                    layout.terminals().getFirst().id(),null,Duration.ofHours(3),false,false,layout.zones().getLast().id()));
+                    layout.terminals().getFirst().id(),null,stay,false,false,layout.zones().getLast().id()));
             require(result.accepted(),"entry accepted");return result;
         }
         /** Reads the authoritative core session. 中文：读取核心维护的真实会话。 */
@@ -79,6 +90,7 @@ public final class TravelFlowChecks {
         assertions=0;
         for(AirportLayout layout:List.of(DemoAirports.mia(),DemoAirports.regional())){
             recoveredPair(layout);runningAndManual(layout);blockedDevices(layout);occupiedSpace(layout);automaticRetry(layout);recoveredExit(layout);
+            recoveredParking(layout);recoveredFailures(layout);recoveredPayment(layout);correctedParkingRemainder(layout);
         }
         System.out.println("PASS: "+assertions+" travel/recovery/device retry assertions");return assertions;
     }
@@ -101,7 +113,7 @@ public final class TravelFlowChecks {
                 require(f.service.getSpaceDetails(result.assignedSpaceId()).orElseThrow().status()==ParkingSpaceStatus.OCCUPIED,"core occupancy confirmed");
             }
             f.simulator.step();require(f.devices.arrivals==2,"each recovered vehicle enters once");
-            require(f.simulator.activeTrips().stream().allMatch(t->t.stage()==ScenarioSimulator.TripStage.PARKED),"manual/recovered visits do not auto-depart");
+            require(f.simulator.activeTrips().stream().allMatch(t->t.stage()==ScenarioSimulator.TripStage.PARKED),"recovered vehicles retain their original three-hour allowance");
         }
     }
 
@@ -185,15 +197,133 @@ public final class TravelFlowChecks {
         }
     }
 
-    /** Continues a restored exit journey while leaving payment as an explicit action.
-     * 中文：恢复出口行驶，但仍须明确执行支付。
+    /** Continues a restored exit journey through automatic payment.
+     * 中文：恢复出口行驶并自动完成结算。
      */
-    private static void recoveredExit(AirportLayout layout){
+    private static void recoveredExit(AirportLayout layout) throws Exception {
         try(Fixture f=new Fixture(layout)){
             f.configure(1);var result=f.enter("EXIT-RESTORE");require(f.simulator.confirmArrival(result.sessionId()),"park before exit recovery");
             require(f.simulator.departVehicle(result.sessionId()),"depart before exit recovery");f.clock.advance(Duration.ofMinutes(60));f.restart();f.configure(1);
-            f.simulator.step();require(f.trip(result.sessionId()).stage()==ScenarioSimulator.TripStage.PAYMENT,"recovered journey reaches exit");
-            require(f.session(result.sessionId()).exitedAt()==null,"recovered visit never auto-pays");
+            Instant resumed=f.clock.now();
+            advanceRunning(f,Duration.ZERO);
+            ParkingSession completed=f.repository.findSessionById(result.sessionId()).orElseThrow();
+            require(completed.exitedAt()!=null&&!completed.exitedAt().isBefore(resumed),"restored exit auto-pays without backdating");
+            require(f.devices.payments==1,"recovered exit captures one payment");
+        }
+    }
+
+    /** Rebuilds deadlines, keeps recovery paused, and preserves live configuration.
+     * 中文：重建截止时间，保持恢复暂停，并保留本次运行配置。
+     */
+    private static void recoveredParking(AirportLayout layout) throws Exception {
+        require(SimulationSettings.defaults().maxConcurrentVehicles()==100,"default preset allows 100 vehicles");
+        try(Fixture f=new Fixture(layout)){
+            try(var defaults=new ScenarioSimulator(f.service,f.devices,f.clock,layout)){
+                require(defaults.settings().maxConcurrentVehicles()==100,"airport constructor allows 100 vehicles");
+            }
+            f.configure(1);var result=f.enter("PARK-REMAIN",Duration.ofMinutes(30));
+            require(f.simulator.confirmArrival(result.sessionId()),"park before restart");
+            Instant parked=f.session(result.sessionId()).parkedAt();
+            f.clock.advance(Duration.ofMinutes(10));f.restart();f.configure(1);
+            var settings=f.simulator.settings();f.simulator.restoreActiveTrips();f.simulator.restoreActiveTrips();
+            tick(f.simulator);
+            require(f.devices.departures==0&&f.devices.payments==0&&f.clock.rate()==0,"recovery and paused ticks do not move or pay");
+            require(f.simulator.activeTrips().size()==1&&f.simulator.settings().equals(settings),"repeated recovery is idempotent and retains applied limit");
+            advanceRunning(f,Duration.ofMinutes(19));
+            require(f.session(result.sessionId()).leftSpaceAt()==null,"remaining parking allowance is honored");
+            advanceRunning(f,Duration.ofMinutes(1));
+            require(f.session(result.sessionId()).leftSpaceAt().equals(parked.plus(Duration.ofMinutes(30))),"departure uses original deadline");
+            advanceRunning(f,Duration.ofHours(1));
+            require(f.repository.findSessionById(result.sessionId()).orElseThrow().exitedAt()!=null&&f.devices.payments==1,"recovered parking auto-exits once");
+        }
+        try(Fixture f=new Fixture(layout)){
+            f.configure(1);var result=f.enter("PARK-OVERDUE",Duration.ofMinutes(30));
+            f.simulator.confirmArrival(result.sessionId());f.clock.advance(Duration.ofHours(4));f.restart();f.configure(1);
+            Instant resumed=f.clock.now();advanceRunning(f,Duration.ZERO);
+            require(f.session(result.sessionId()).leftSpaceAt().equals(resumed),"overdue recovered vehicle leaves at resume time");
+            advanceRunning(f,Duration.ofHours(1));
+            require(f.devices.departures==1&&f.devices.payments==1,"overdue recovery completes one departure and payment");
+        }
+        try(Fixture f=new Fixture(layout)){
+            f.configure(1);var result=f.enter("DEFAULT-STAY",null);f.simulator.confirmArrival(result.sessionId());f.restart();f.configure(1);
+            Instant parked=f.session(result.sessionId()).parkedAt();advanceRunning(f,Duration.ofMinutes(1438));
+            require(f.session(result.sessionId()).leftSpaceAt()==null,"missing duration preserves business default");
+            advanceRunning(f,Duration.ofMinutes(1));
+            require(f.session(result.sessionId()).leftSpaceAt().equals(parked.plus(Duration.ofMinutes(1439))),"missing duration leaves at default deadline");
+        }
+    }
+
+    /** Tests departure-device waits, exit waits and failed payment retries without repeated charges.
+     * 中文：检查离位设备、出口及支付受阻后的重试，不重复扣款。
+     */
+    private static void recoveredFailures(AirportLayout layout) throws Exception {
+        try(Fixture f=new Fixture(layout)){
+            f.configure(1);var result=f.enter("BLOCKED-DEPART",Duration.ofMinutes(1));f.simulator.confirmArrival(result.sessionId());
+            String space=result.assignedSpaceId();f.devices.failDevice(space,"SNR-"+space,null);
+            f.clock.advance(Duration.ofMinutes(10));f.restart();f.configure(1);
+            advanceRunning(f,Duration.ZERO);advanceRunning(f,Duration.ZERO);
+            require(f.trip(result.sessionId()).waitReason()==ScenarioSimulator.TravelWaitReason.DEVICE_OFFLINE&&f.devices.departures==0,"blocked departure retains retry and cause");
+            f.devices.restartDevice("SNR-"+space);Instant repaired=f.clock.now();tick(f.simulator);
+            require(f.devices.departures==0,"repair while paused does not depart");
+            advanceRunning(f,Duration.ZERO);
+            require(f.devices.departures==1&&f.session(result.sessionId()).leftSpaceAt().equals(repaired),"repaired departure uses current timestamp");
+            String gate=f.trip(result.sessionId()).exitGateId();f.devices.failDevice(null,"BAR-"+gate,null);
+            advanceRunning(f,Duration.ofHours(1));
+            require(f.trip(result.sessionId()).waitReason()==ScenarioSimulator.TravelWaitReason.EXIT_UNAVAILABLE&&f.devices.payments==0,"offline exit preserves unsettled vehicle");
+            f.devices.restartDevice("BAR-"+gate);f.devices.declinePayment=true;
+            advanceRunning(f,Duration.ZERO);
+            require(f.trip(result.sessionId()).waitReason()==ScenarioSimulator.TravelWaitReason.PAYMENT_FAILED,"payment rejection reports retryable state");
+            int attempts=f.devices.paymentAttempts;advanceRunning(f,Duration.ZERO);
+            require(f.devices.paymentAttempts==attempts+1&&f.devices.payments==0,"one failed payment attempt per scheduler cycle");
+            f.devices.declinePayment=false;advanceRunning(f,Duration.ZERO);advanceRunning(f,Duration.ZERO);
+            require(f.devices.departures==1&&f.devices.payments==1,"repair completes departure and charge exactly once");
+            require(f.repository.findSessionById(result.sessionId()).orElseThrow().exitedAt()!=null,"failed settlement eventually completes");
+            require(!f.simulator.payAndExit(result.sessionId(),gate,"CARD").gateAllowed()&&f.devices.payments==1,"stale manual payment cannot charge again");
+        }
+    }
+
+    /** Payment-stage snapshots use the departed session and resume settlement after starting.
+     * 中文：待支付快照通过已离位会话恢复，并在启动后结算。
+     */
+    private static void recoveredPayment(AirportLayout layout) throws Exception {
+        try(Fixture f=new Fixture(layout)){
+            f.configure(1);var result=f.enter("PAY-RESTORE");f.simulator.confirmArrival(result.sessionId());
+            f.simulator.departVehicle(result.sessionId());f.simulator.arriveAtExit(result.sessionId());
+            f.clock.advance(Duration.ofHours(1));f.restart();f.configure(1);
+            require(f.devices.payments==0&&!f.simulator.isRunning(),"restoring payment does not charge while paused");
+            advanceRunning(f,Duration.ZERO);advanceRunning(f,Duration.ZERO);
+            require(f.repository.findSessionById(result.sessionId()).orElseThrow().exitedAt()!=null&&f.devices.payments==1,"restored payment closes exactly once");
+        }
+    }
+
+    /** Corrections and repeated restarts retain the cumulative allowance instead of resetting it.
+     * 中文：整改和重复重启保留累计停车期限，不重新计算完整停车时长。
+     */
+    private static void correctedParkingRemainder(AirportLayout layout) throws Exception {
+        try(Fixture f=new Fixture(layout)){
+            f.configure(1);var result=f.enter("CORRECT-RESTORE",Duration.ofMinutes(30));
+            var wrong=f.service.getSpaces(null).stream().filter(space->space.enabled()&&space.status()==ParkingSpaceStatus.FREE&&!space.id().equals(result.assignedSpaceId())).findFirst().orElseThrow();
+            f.service.handleSpaceEvent(f.devices.detectArrival(wrong.id(),"CORRECT-RESTORE"));f.restart();f.configure(1);
+            Instant parked=f.session(result.sessionId()).parkedAt();f.clock.advance(Duration.ofMinutes(10));
+            require(f.simulator.correctMisparking(result.sessionId()),"manual correction of recovered vehicle succeeds");
+            f.restart();f.configure(1);advanceRunning(f,Duration.ofMinutes(19));
+            require(f.session(result.sessionId()).leftSpaceAt()==null,"correction does not shorten allowance");
+            advanceRunning(f,Duration.ofMinutes(1));
+            require(f.session(result.sessionId()).leftSpaceAt().equals(parked.plus(Duration.ofMinutes(30))),"correction and second restart preserve total stay allowance");
+            advanceRunning(f,Duration.ofHours(1));
+            require(f.devices.payments==1,"corrected recovered vehicle completes once");
+        }
+    }
+
+    /** Advances the real running scheduler with wall time frozen and automatic arrivals isolated.
+     * 中文：冻结真实时间并隔离自动入场，推进实际运行调度器。
+     */
+    private static void advanceRunning(Fixture fixture,Duration duration) throws Exception {
+        synchronized(fixture.simulator){
+            Instant frozen=fixture.clock.now();
+            fixture.simulator.start();fixture.simulator.start();fixture.clock.restore(frozen);
+            var next=ScenarioSimulator.class.getDeclaredField("nextArrival");next.setAccessible(true);next.set(fixture.simulator,Instant.MAX);
+            fixture.clock.advance(duration);tick(fixture.simulator);fixture.simulator.pause();
         }
     }
 

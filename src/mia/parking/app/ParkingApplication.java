@@ -38,7 +38,7 @@ public final class ParkingApplication {
             SiteLayoutImporter.importOnce(database, site);
             initialLayout = database.loadAirportLayout();
         }
-        install(initialLayout, UiLanguage.CHINESE, "dashboard", true);
+        install(initialLayout, UiLanguage.ENGLISH, "dashboard", true);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
             /** Stops timers and saves a final checkpoint. 中文：停止计时器并保存最终检查点。 */

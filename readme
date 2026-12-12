@@ -7,6 +7,9 @@ Source checkout: run .\run.ps1; it compiles into out/classes/ and opens Swing.
 IntelliJ IDEA: select JDK 21+, open ParkingApplication or run its main method.
 The shared configuration is .run/ParkingApplication.run.xml. No MySQL is needed
 for the default demonstration. Both offline airports require their XML tariffs.
+Both offline and MySQL startup default to English. Use the top-right language
+dropdown (English / 中文) to switch immediately; the choice lasts for this run.
+内存及 MySQL 模式均默认英文；右上角下拉框切换 English / 中文，重启后恢复英文。
 
 Build delivery files with .\package.ps1. Extract dist/files.zip beside
 dist/project.jar; ensure files/mia.xml and files/lib/ are directly below dist/,
@@ -252,3 +255,41 @@ db.sql 验证旧结构升级和重复执行，MonthlyRecoveryChecks 覆盖跨月
 out/startup-fix-verification/final-migration.log；实际窗口日志：
 out/startup-fix-verification/current-window.log。后续直接按原 IDEA 配置运行即可，
 不需要重新初始化机场或另行执行独立升级脚本。
+
+总览概况卡片（2026-12-12）
+地图下方两张卡片按分区内容紧凑等高排列，高度限制为 280～400 像素。常见 3～4 个
+分区完整显示，进度条固定 8 像素；分区很多时列表独立滚动，标题和图例保持固定。
+最近事件保留全部数据并独立纵向滚动，不再撑高左侧；刷新和语言切换保留顶部事件
+及阅读偏移，原先位于顶部时继续显示最新事件。长文字可通过悬停查看完整内容。
+OverviewSummaryChecks 覆盖两套 XML、中英文、三种窗口对应宽度、空列表、大量事件、
+更多分区及阅读锚点；卡片预览位于 out/checks/summary-*.png。
+
+紧凑参数表单（2026-12-12）
+仿真参数、模拟入口登记及巡逻报告采用标签在上、控件在下的分组布局；表单可用宽度
+达到 1360 / 1040 / 620 像素时最多显示 4 / 3 / 2 列，更窄时一列。普通文本框、数字框
+和下拉框统一为 280×32 逻辑像素，窄窗口随列宽一起缩小；白底、浅蓝灰边框及字体一致，
+聚焦时边框变蓝，禁用状态单独弱化。长标签自动换行，同一行按最高标签对齐输入框。
+报告说明为约四行的多行文本区域，初始高度 112 像素、跨两列；超过可见内容时纵向滚动。
+下拉框完整选项可通过悬停查看。缩放仅重新排布，刷新及语言切换保留原有草稿。
+仿真按流量、时间、异常及实际分区权重分组；入口登记按车辆用户及行程分组，设施
+选项并排；巡逻报告按关联对象及报告内容分组。原有默认值及业务流程保留，现场说明
+提交前检查必填及数据库允许的 1000 个 Unicode 字符，超长保留草稿并提示，不截断。
+换行内容在刷新、语言切换、保存及报告显示时保持完整；Tab/Shift+Tab 切换输入项，Enter 换行。
+CompactFormChecks 覆盖两套机场、中英文、三种尺寸来回缩放、草稿、真实登记/巡逻提交
+及仿真控制按钮，并检查统一尺寸、配色、同行对齐、多行报告和长度边界；表单预览位于
+out/checks/form-*.png，不新增临时验收文档。样式仅应用于这三处表单，不改变全局 Swing 外观。
+
+顶部导航（2026-12-12）
+导航保留完整中英文名称及图标，按实际文字宽度紧凑排列；窗口较窄时按原顺序自动
+换成多行，不缩写、不隐藏模块，也不使用横向滚动条。按钮行高 44 逻辑像素、行间距
+4 像素，顶部高度随行数调整；缩放不重建导航控件，当前页面和表单草稿保持不变。
+NavigationChecks 覆盖两套机场、中英文及 1920/1360/1080 窗口宽度的往返变化，检查
+全部模块、完整文字、无重叠、键盘焦点目标及实际点击；预览见 out/checks/navigation-*.png。
+
+总览快捷栏焦点（2026-12-12）
+启动、暂停、单步、模拟入场及异常注入完成后，仅增量更新实时数据，不整页重建。
+快捷按钮、地图和语言下拉框实例保持不变，避免按钮被移除后焦点自动转移到语言
+下拉框而出现选中底色闪烁；运行状态颜色和倍率显示继续同步实际仿真状态。
+DashboardRefreshChecks 检查两套机场、中英文及入场成功/拒绝时的控件保留与实时更新；
+加 --native 可在独立内存窗口中检查真实焦点。此调整未改变单车演练的车辆生成、
+参数覆盖及暂停行为，这些已报告的仿真问题仍单独待处理。

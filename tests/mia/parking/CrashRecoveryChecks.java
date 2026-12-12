@@ -118,7 +118,7 @@ public final class CrashRecoveryChecks {
             require(runtime.service().getActiveSessions().equals(expected.sessions()), "Session identity, stages or timestamps changed");
             require(runtime.service().getSpaces(null).equals(expected.spaces()), "Space cache changed during recovery");
             require(runtime.service().getRecoveryStatus().restoredSessions() == 6, "Recovery count");
-            require(!runtime.simulator().isRunning() && runtime.simulator().activeTrips().size() == 6, "Recovered manual controls");
+            require(!runtime.simulator().isRunning() && runtime.simulator().activeTrips().size() == 6, "Recovered vehicles remain paused");
             require(runtime.devices().queryDevices().stream().anyMatch(d -> !d.online()), "Failed sensor health lost");
             require(runtime.devices().queryDevices().stream().noneMatch(d -> d.open()), "Restored barrier must start closed");
             for (var trip : List.copyOf(runtime.simulator().activeTrips())) {
@@ -127,17 +127,19 @@ public final class CrashRecoveryChecks {
                     runtime.service().setSpaceEnabled(trip.actualSpaceId(), true);
                 }
                 if (trip.plate().equals("WRONG")) require(runtime.simulator().correctMisparking(trip.sessionId()), "Recovered correction");
-                var current = runtime.simulator().activeTrips().stream().filter(t -> t.sessionId().equals(trip.sessionId())).findFirst().orElseThrow();
-                if (current.stage() == ScenarioSimulator.TripStage.ASSIGNED) require(runtime.simulator().confirmArrival(current.sessionId()), "Recovered pending arrival");
-                current = runtime.simulator().activeTrips().stream().filter(t -> t.sessionId().equals(trip.sessionId())).findFirst().orElseThrow();
-                if (current.stage() == ScenarioSimulator.TripStage.PARKED) require(runtime.simulator().departVehicle(current.sessionId()), "Recovered departure");
-                require(runtime.simulator().arriveAtExit(current.sessionId()), "Recovered exit approach");
-                var session = runtime.service().getActiveSessions().stream().filter(s -> s.id().equals(trip.sessionId())).findFirst().orElseThrow();
-                String exit = runtime.layout().gatesFor(session.actualSpaceId(), false).getFirst().id();
-                require(runtime.simulator().payAndExit(session.id(), exit, "CARD").gateAllowed(), "Recovered digital settlement");
+            }
+            // Exercise the production scheduler after recovery without new unrelated arrivals.
+            // 中文：恢复后使用实际调度器自动完成流程，隔离无关的新入场车辆。
+            synchronized(runtime.simulator()) {
+                Instant resumed=clock.now();
+                runtime.simulator().start();clock.restore(resumed);
+                var next=ScenarioSimulator.class.getDeclaredField("nextArrival");next.setAccessible(true);next.set(runtime.simulator(),Instant.MAX);
+                clock.advance(Duration.ofHours(3));
+                var tick=ScenarioSimulator.class.getDeclaredMethod("tickSafely");tick.setAccessible(true);tick.invoke(runtime.simulator());
+                runtime.simulator().pause();
             }
             require(runtime.service().getActiveSessions().isEmpty(), "Unfinished visits remain after recovery flow");
-            System.out.println("PASS: automatic checkpoint -> forced termination -> exact state/time/device recovery -> six completed visits");
+            System.out.println("PASS: automatic checkpoint -> forced termination -> exact state/time/device recovery -> six automatically completed visits");
         }
     }
 

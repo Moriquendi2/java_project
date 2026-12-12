@@ -72,11 +72,11 @@ public final class ViewChecks {
                     view.restorePresentation(UiLanguage.ENGLISH, "vehicles");
                     require(fields(view).stream().anyMatch(field -> "DRAFT-123".equals(field.getText())), "vehicle draft preserved across language switch");
                     view.restorePresentation(UiLanguage.CHINESE, "security");
-                    JTextField note = (JTextField) patrolNote(view);
+                    javax.swing.JTextArea note = patrolNote(view);
                     note.setText("PATROL-DRAFT");
                     service.reportPatrolFinding(new PatrolReport(null, null, Incident.Type.PATROL_REPORT, "A new patrol message", clock.now()));
                     refresh(view);
-                    require(fields(view).contains(note) && note.getText().equals("PATROL-DRAFT"), "patrol editor preserved while new alert arrives");
+                    require(components(view,javax.swing.JTextArea.class).contains(note) && note.getText().equals("PATROL-DRAFT"), "patrol editor preserved while new alert arrives");
                     for (String module : List.of("dashboard", "spaces", "logs", "simulation", "devices", "vehicles", "security", "backup")) {
                         view.restorePresentation(UiLanguage.CHINESE, module);
                         render(view, new Dimension(1360, 850), "visual-" + module + "-zh.png");
@@ -244,9 +244,10 @@ public final class ViewChecks {
                 refresh(view);
                 assertNavigation(view, id);
             }
-            String nextLanguage = language == UiLanguage.CHINESE ? "English" : "中文";
-            components(view, javax.swing.JToggleButton.class).stream()
-                    .filter(button -> nextLanguage.equals(button.getText())).findFirst().orElseThrow().doClick(0);
+            UiLanguage nextLanguage = language == UiLanguage.CHINESE ? UiLanguage.ENGLISH : UiLanguage.CHINESE;
+            components(view, javax.swing.JComboBox.class).stream()
+                    .filter(combo -> "header.language".equals(combo.getName())).findFirst().orElseThrow().setSelectedItem(nextLanguage);
+            require(view.currentLanguage()==nextLanguage,"language dropdown changes language");
             assertNavigation(view, "vehicles");
         }
     }
@@ -280,12 +281,12 @@ public final class ViewChecks {
     }
 
     /** Locates the note inside the active security page only. 中文：只在当前安全页面定位巡逻备注，排除隐藏页面。 */
-    private static JTextField patrolNote(ControlCenterView view) throws Exception {
+    private static javax.swing.JTextArea patrolNote(ControlCenterView view) throws Exception {
         Field field = ControlCenterView.class.getDeclaredField("pages");
         field.setAccessible(true);
         Container pages = (Container) field.get(view);
         for (Component page : pages.getComponents()) {
-            if (page.isVisible()) return fields((Container) page).getLast();
+            if (page.isVisible()) return components((Container)page,javax.swing.JTextArea.class).stream().filter(area->"patrol.note".equals(area.getName())).findFirst().orElseThrow();
         }
         throw new AssertionError("No active security page");
     }

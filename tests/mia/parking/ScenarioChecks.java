@@ -46,6 +46,7 @@ public final class ScenarioChecks {
 
     /** Runs independent state, timing, layout, reporting and UI checks. 中文：运行状态、时间、布局、统计及界面检查。 */
     public static void main(String[] args) throws Exception {
+        simulatedEntry();
         capacity();
         timeoutAndFault();
         reassignment();
@@ -58,6 +59,65 @@ public final class ScenarioChecks {
         checks += TravelFlowChecks.run();
         mia.parking.ui.ViewChecks.run();
         System.out.println("PASS: " + checks + " behavioural assertions; Swing view checks and PNG renders passed.");
+    }
+
+    /** Verifies incremental entry state, failures and scheduled lifecycle. 中文：验证追加车辆状态、拒绝路径与后续完整流程。 */
+    private static void simulatedEntry() throws Exception {
+        try(Fixture f=new Fixture(spaces(10))){
+            var settings=new SimulationSettings(8,3600,4,2,12,100,0,0,100,SimulationSettings.Anomaly.MISPARK);
+            f.simulator.configure(settings);
+            EntryResult paused=f.simulator.simulateEntry();
+            require(paused.accepted()&&!f.simulator.isRunning()&&f.clock.rate()==0,"paused entry stays paused");
+            Instant frozen=f.clock.now();
+            Thread.sleep(180);
+            require(f.clock.now().equals(frozen)&&f.simulator.activeTrips().getFirst().stage()==ScenarioSimulator.TripStage.ASSIGNED,"paused entry remains visible at entrance");
+            f.simulator.start();
+            synchronized(f.simulator){
+                var arrival=ScenarioSimulator.class.getDeclaredField("nextArrival");arrival.setAccessible(true);Object due=arrival.get(f.simulator);
+                int count=f.simulator.activeVehicleCount();
+                for(int i=0;i<2;i++)require(f.simulator.simulateEntry().accepted(),"running entry accepted");
+                require(f.simulator.activeVehicleCount()==count+2&&f.simulator.isRunning(),"running entries append vehicles without pause");
+                require(f.simulator.settings().equals(settings)&&f.clock.rate()==12,"entry preserves settings and speed");
+                require(due.equals(arrival.get(f.simulator)),"entry preserves automatic arrival schedule");
+                f.simulator.pause();
+                // Process only scheduled movement, avoiding extra automatic arrivals from step().
+                var process=ScenarioSimulator.class.getDeclaredMethod("processDueEvents");process.setAccessible(true);
+                f.clock.advance(Duration.ofHours(1));process.invoke(f.simulator);
+                var session=f.repository.findSessionById(paused.sessionId()).orElseThrow();
+                require(session.parkedAt()!=null&&session.exitedAt()!=null,"paused entry resumes and completes scheduled lifecycle");
+                require(session.assignedSpaceId().equals(session.actualSpaceId()),"normal entry ignores configured anomaly");
+                require(f.repository.loadRecentIncidents(100).stream().noneMatch(i->i.type()==Incident.Type.MISPARKING),"normal entry does not inject misparking");
+            }
+        }
+        for(boolean running:List.of(false,true))try(Fixture f=new Fixture(spaces(10))){
+            f.simulator.configure(new SimulationSettings(1,3600,30,3,4,100,0,0,0,SimulationSettings.Anomaly.NONE));
+            synchronized(f.simulator){
+                if(running)f.simulator.start();
+                require(f.simulator.simulateEntry().accepted(),"initial vehicle admitted");
+                var settings=f.simulator.settings();double rate=f.clock.rate();
+                EntryResult limit=f.simulator.simulateEntry();
+                require(!limit.accepted()&&limit.message().contains("limit"),"concurrent limit reports cause");
+                require(f.simulator.activeVehicleCount()==1&&f.simulator.isRunning()==running&&f.clock.rate()==rate&&f.simulator.settings().equals(settings),"limit rejection preserves simulation");
+            }
+        }
+        for(boolean running:List.of(false,true))try(Fixture f=new Fixture(spaces(10))){
+            synchronized(f.simulator){
+                f.service.getSpaces(null).forEach(space->f.service.setSpaceEnabled(space.id(),false));
+                if(running)f.simulator.start();
+                EntryResult rejected=f.simulator.simulateEntry();
+                require(!rejected.accepted()&&rejected.message().contains("No qualified space"),"unavailable capacity reports cause");
+                require(f.simulator.activeVehicleCount()==0&&f.simulator.isRunning()==running,"capacity rejection preserves running state");
+            }
+        }
+        try(Fixture f=new Fixture(spaces(10))){
+            synchronized(f.simulator){
+                for(var gate:f.service.getAirportLayout().gates())if(gate.entryAllowed())f.devices.failDevice(null,"BAR-"+gate.id(),null);
+                f.simulator.start();
+                EntryResult rejected=f.simulator.simulateEntry();
+                require(!rejected.accepted()&&rejected.message().contains("offline"),"offline entrance reports cause");
+                require(f.simulator.activeVehicleCount()==0&&f.simulator.isRunning(),"offline entrance does not pause traffic");
+            }
+        }
     }
 
     /** Checks both capacity crossings and reopening after departures. 中文：检查容量越线、禁止分配与离位后的恢复。 */

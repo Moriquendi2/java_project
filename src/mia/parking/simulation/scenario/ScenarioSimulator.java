@@ -57,7 +57,7 @@ public final class ScenarioSimulator implements AutoCloseable {
     /** Explains a blocked physical arrival instead of silently freezing a driving icon.
      * 中文：说明真实入位受阻原因，避免行驶图标无提示地停住。
      */
-    public enum TravelWaitReason { NONE, DEVICE_OFFLINE, SPACE_UNAVAILABLE }
+    public enum TravelWaitReason { NONE, DEVICE_OFFLINE, SPACE_UNAVAILABLE, EXIT_UNAVAILABLE, PAYMENT_FAILED }
 
     /** Immutable live-session data for the vehicle console. 中文：车辆控制台使用的只读会话快照。 */
     public record VehicleTrip(String sessionId, String plate, UserCategory userCategory,
@@ -97,7 +97,8 @@ public final class ScenarioSimulator implements AutoCloseable {
         private long movementVersion;
         private Runnable movementAction;
         private SimulationSettings automaticSettings;
-        private boolean inject, exitDrivingTimeout;
+        private boolean inject, exitDrivingTimeout, recovered;
+        private Instant departureDue;
 
         private Trip(EntryRequest entry, EntryResult result, String preferredZoneId, Instant enteredAt) {
             this.entry = entry;
@@ -158,7 +159,7 @@ public final class ScenarioSimulator implements AutoCloseable {
         devices.configure(layout, clock);
         var weights = new LinkedHashMap<String, Integer>();
         layout.zones().forEach(zone -> weights.put(zone.id(), 1));
-        settings = new SimulationSettings(8, 8, 30, 3, 4, weights, 10, SimulationSettings.Anomaly.MISPARK);
+        settings = new SimulationSettings(100, 48, 30, 3, 4, weights, 10, SimulationSettings.Anomaly.MISPARK);
         if (!layout.terminals().isEmpty()) demoFlight = new DemoFlight("DEMO208", layout.terminals().getFirst().id(), layout.name());
         executor.scheduleAtFixedRate(this::tickSafely, 150, 150, TimeUnit.MILLISECONDS);
     }
@@ -222,6 +223,14 @@ public final class ScenarioSimulator implements AutoCloseable {
         return true;
     }
 
+    /** Adds a normal vehicle without changing simulation controls. 中文：追加正常车辆并保留仿真运行状态及参数。 */
+    public synchronized EntryResult simulateEntry() {
+        SimulationSettings current = settings;
+        return createTrip(new SimulationSettings(current.maxConcurrentVehicles(), current.arrivalIntervalSeconds(),
+                current.parkingDurationMinutes(), current.travelDurationMinutes(), current.timeMultiplier(),
+                current.zoneWeights(), 0, SimulationSettings.Anomaly.NONE));
+    }
+
     /** Updates traffic controls without discarding active trips. 中文：修改仿真参数并保留进行中的车辆。 */
     public synchronized void configure(SimulationSettings newSettings) {
         Map<String, Integer> weights = new LinkedHashMap<>();
@@ -268,8 +277,8 @@ public final class ScenarioSimulator implements AutoCloseable {
                 .sorted(Comparator.comparing(VehicleTrip::enteredAt).reversed()).toList();
     }
 
-    /** Rebuilds manual device-flow controls for sessions restored after a JVM crash.
-     * 中文：重启后把恢复的未结束会话重新接入可手动推进的设备流程。
+    /** Rebuilds normal automatic flows, leaving all physical actions paused until resumed.
+     * 中文：恢复正常自动流程，启动前不执行物理事件或支付。
      */
     public synchronized void restoreActiveTrips() {
         for (ParkingSession session : service.getActiveSessions()) {
@@ -278,6 +287,10 @@ public final class ScenarioSimulator implements AutoCloseable {
             Trip trip = new Trip(session.entry(), assignment, session.entry().preferredZoneId(), session.enteredAt());
             trip.entryTravelMinutes = layout.travelMinutes(session.entry().entryGateId(), session.assignedSpaceId(), settings.travelDurationMinutes());
             trip.actualSpaceId = session.actualSpaceId();
+            trip.recovered = true;
+            trip.automaticSettings = new SimulationSettings(settings.maxConcurrentVehicles(), settings.arrivalIntervalSeconds(),
+                    settings.parkingDurationMinutes(), settings.travelDurationMinutes(), settings.timeMultiplier(),
+                    settings.zoneWeights(), 0, SimulationSettings.Anomaly.NONE);
             if (session.parkedAt() != null && session.leftSpaceAt() == null) {
                 trip.stage = TripStage.PARKED;
                 trip.stageStartedAt = session.parkedAt();
@@ -392,6 +405,7 @@ public final class ScenarioSimulator implements AutoCloseable {
         service.handleSpaceEvent(arrival);
         trip.actualSpaceId = trip.assignedSpaceId;
         trip.stageStartedAt = clock.now();
+        if (trip.automaticSettings != null) scheduleAutomaticDeparture(trip);
         return true;
     }
 
@@ -404,6 +418,8 @@ public final class ScenarioSimulator implements AutoCloseable {
         cancelMovement(trip);
         trip.stage = TripStage.PAYMENT;
         trip.stageStartedAt = clock.now();
+        if (trip.automaticSettings != null)
+            queueMovement(trip, clock.now(), () -> attemptAutomaticPayment(trip));
         return true;
     }
 
@@ -461,11 +477,18 @@ public final class ScenarioSimulator implements AutoCloseable {
 
     /** Creates one entry and schedules its later device events. 中文：提交一次入场采集并安排后续设备事件。 */
     private void createTrip() {
-        SimulationSettings tripSettings = settings;
+        createTrip(settings);
+    }
+
+    /** Creates and reports one trip with captured settings. 中文：使用独立参数创建车辆并返回入场结果。 */
+    private EntryResult createTrip(SimulationSettings tripSettings) {
+        if (activePlates.size() >= settings.maxConcurrentVehicles())
+            return rejectedEntry("The configured concurrent vehicle limit has been reached.");
         String plate = layout.id() + "-" + sequence.incrementAndGet();
         var entries = layout.gates().stream().filter(AirportLayout.Gate::entryAllowed)
                 .filter(g -> devices.isDeviceOnline("BAR-" + g.id())).toList();
-        if (entries.isEmpty() || layout.zones().isEmpty()) return;
+        if (entries.isEmpty()) return rejectedEntry("The selected entry gate or terminal is offline.");
+        if (layout.zones().isEmpty()) return rejectedEntry("No qualified space is available; try another area or wait.");
         String gate = entries.get(random.nextInt(entries.size())).id();
         boolean inject = tripSettings.anomaly() != SimulationSettings.Anomaly.NONE
                 && random.nextInt(100) < tripSettings.anomalyPercent();
@@ -479,9 +502,7 @@ public final class ScenarioSimulator implements AutoCloseable {
                 Duration.ofMinutes(declaredStay), false, false);
         String preferredZone = choosePreferredZone(tripSettings);
         EntryResult result = registerVehicle(request, preferredZone);
-        if (!result.accepted()) {
-            return;
-        }
+        if (!result.accepted()) return result;
         String assigned = result.assignedSpaceId();
         String actual = assigned;
         if (inject && tripSettings.anomaly() == SimulationSettings.Anomaly.MISPARK) {
@@ -504,6 +525,7 @@ public final class ScenarioSimulator implements AutoCloseable {
         if (drivingTimeout) scheduleDrivingAlert(plate, assigned, expectedTravelMinutes, true);
         queueMovement(trip, arrivalAt, () -> arrive(plate, assigned, actualSpace, inject,
                 exitDrivingTimeout, tripSettings));
+        return result;
     }
 
     /** Confirms parking and schedules departure, timeout, or device-failure follow-up. 中文：处理入位事件并安排停车后的流程。 */
@@ -549,7 +571,8 @@ public final class ScenarioSimulator implements AutoCloseable {
             service.reportPatrolFinding(new PatrolReport(actual, plate, Incident.Type.ACCESSIBLE_SPACE_VIOLATION,
                     "Vehicle occupied an accessible space without an accessibility requirement.", clock.now()));
         }
-        Instant leaveAt = clock.now().plus(Duration.ofMinutes(tripSettings.parkingDurationMinutes()));
+        Instant leaveAt = trip.departureDue == null
+                ? clock.now().plus(Duration.ofMinutes(tripSettings.parkingDurationMinutes())) : trip.departureDue;
         if (inject && tripSettings.anomaly() == SimulationSettings.Anomaly.OVERSTAY) {
             int declaredMinutes = Math.max(1, tripSettings.parkingDurationMinutes() / 2);
             Instant alertAt = clock.now().plus(Duration.ofMinutes(declaredMinutes));
@@ -558,9 +581,10 @@ public final class ScenarioSimulator implements AutoCloseable {
         }
         if (inject && tripSettings.anomaly() == SimulationSettings.Anomaly.DEVICE_FAILURE) {
             Instant failureAt = clock.now().plus(Duration.ofMinutes(1));
-            schedule(failureAt, plate, () -> failAndExit(plate, parkedSpace, tripSettings));
+            queueMovement(trip, failureAt, () -> failAndExit(plate, parkedSpace, tripSettings));
         } else {
-            schedule(leaveAt, plate, () -> depart(plate, parkedSpace, exitDrivingTimeout, tripSettings));
+            trip.departureDue = leaveAt;
+            scheduleAutomaticDeparture(trip);
         }
         return true;
     }
@@ -577,6 +601,7 @@ public final class ScenarioSimulator implements AutoCloseable {
                 "Patrol confirmed the vehicle and cleared the failed sensor lane.", clock.now()));
         devices.reportSpaceStatus(new mia.parking.core.port.DeviceSpaceStatus(spaceId, false, false, null));
         service.handleSpaceEvent(new SpaceEvent(SpaceEvent.Type.DEPARTURE, spaceId, plate, clock.now()));
+        cancelMovement(trip);
         trip.stage = TripStage.DEPARTING;
         trip.stageStartedAt = clock.now();
         service.setSpaceEnabled(spaceId, false);
@@ -590,8 +615,14 @@ public final class ScenarioSimulator implements AutoCloseable {
             return;
         }
         SpaceEvent event = devices.detectDeparture(spaceId, plate);
-        if (event == null) return;
+        if (event == null) {
+            TravelWaitReason reason = !devices.isDeviceOnline("CAM-" + spaceId) || !devices.isDeviceOnline("SNR-" + spaceId)
+                    ? TravelWaitReason.DEVICE_OFFLINE : TravelWaitReason.SPACE_UNAVAILABLE;
+            waitForRetry(trip, reason, () -> depart(plate, spaceId, drivingTimeout, tripSettings));
+            return;
+        }
         service.handleSpaceEvent(event);
+        cancelMovement(trip);
         trip.stage = TripStage.DEPARTING;
         trip.stageStartedAt = clock.now();
         scheduleExit(plate, drivingTimeout, spaceId, tripSettings);
@@ -600,28 +631,75 @@ public final class ScenarioSimulator implements AutoCloseable {
     /** Captures digital payment and completes the exit request. 中文：采集数字支付并完成出场请求。 */
     private void scheduleExit(String plate, boolean drivingTimeout, String spaceId, SimulationSettings tripSettings) {
         var exits = layout.gatesFor(spaceId, false);
-        if (exits.isEmpty()) return;
+        Trip trip = activeTrip(plate);
+        if (trip == null) return;
+        if (exits.isEmpty()) {
+            waitForRetry(trip, TravelWaitReason.EXIT_UNAVAILABLE, () -> scheduleExit(plate, drivingTimeout, spaceId, tripSettings));
+            return;
+        }
         String gate = exits.get(random.nextInt(exits.size())).id();
         int expectedTravelMinutes = layout.travelMinutes(
                 gate, spaceId, tripSettings.travelDurationMinutes());
         int travelMinutes = expectedTravelMinutes * (drivingTimeout ? 2 : 1);
-        Trip departingTrip = activeTrip(plate);
-        if (departingTrip != null) {
-            departingTrip.exitTravelMinutes = expectedTravelMinutes;
-            departingTrip.exitGateId = gate;
-        }
+        trip.exitTravelMinutes = expectedTravelMinutes;
+        trip.exitGateId = gate;
         if (drivingTimeout) scheduleDrivingAlert(plate, spaceId, expectedTravelMinutes, false);
-        queueMovement(departingTrip, clock.now().plus(Duration.ofMinutes(travelMinutes)), () -> {
-            Trip trip = activeTrip(plate);
-            if (trip == null || trip.stage != TripStage.DEPARTING) {
-                return;
-            }
-            arriveAtExit(trip.sessionId);
-            SettlementResult settlement = payAndExit(trip.sessionId, gate, "CARD");
-            if (!settlement.gateAllowed()) {
-                trip.stage = TripStage.PAYMENT;
-            }
-        });
+        queueMovement(trip, clock.now().plus(Duration.ofMinutes(travelMinutes)), () -> arriveAtExit(trip.sessionId));
+    }
+
+    /** Rebuilds a single departure deadline from real accumulated parking time.
+     * 中文：根据实际累计停车时间重建唯一离位截止任务。
+     */
+    private void scheduleAutomaticDeparture(Trip trip) {
+        Instant now = clock.now();
+        if (trip.recovered) {
+            ParkingSession session = service.getActiveSessions().stream()
+                    .filter(item -> item.id().equals(trip.sessionId)).findFirst().orElse(null);
+            if (session == null) { forgetTrip(trip); return; }
+            Duration allowed = session.entry().expectedDuration() == null ? Duration.ofMinutes(1439) : session.entry().expectedDuration();
+            if (session.entry().userCategory() == UserCategory.PROFESSIONAL_TRANSPORT && allowed.compareTo(Duration.ofHours(24)) > 0)
+                allowed = Duration.ofHours(24);
+            Duration remaining = allowed.minus(session.parkingDurationUntil(now));
+            trip.departureDue = remaining.isNegative() ? now : now.plus(remaining);
+        } else if (trip.departureDue == null) {
+            trip.departureDue = now.plus(Duration.ofMinutes(trip.automaticSettings.parkingDurationMinutes()));
+        }
+        Instant due = trip.departureDue.isBefore(now) ? now : trip.departureDue;
+        queueMovement(trip, due, () -> depart(trip.entry.plate(), trip.actualSpaceId, trip.exitDrivingTimeout, trip.automaticSettings));
+    }
+
+    /** Retains blocked work for one attempt per scheduler cycle, without a same-time event loop.
+     * 中文：保留受阻任务，每个调度周期只重试一次，避免同一时刻无限循环。
+     */
+    private void waitForRetry(Trip trip, TravelWaitReason reason, Runnable action) {
+        cancelMovement(trip);
+        long version = trip.movementVersion;
+        TripStage stage = trip.stage;
+        trip.waitReason = reason;
+        trip.movementAction = () -> {
+            if (tripsBySession.get(trip.sessionId) == trip && trip.movementVersion == version && trip.stage == stage) action.run();
+        };
+    }
+
+    /** Retries failed automatic settlement; a successful exit removes every remaining callback.
+     * 中文：自动结算失败时保留重试，出场成功后清除所有回调。
+     */
+    private void attemptAutomaticPayment(Trip trip) {
+        if (trip.exitGateId == null) {
+            var exits = layout.gatesFor(trip.actualSpaceId, false);
+            if (!exits.isEmpty()) trip.exitGateId = exits.getFirst().id();
+        }
+        if (trip.exitGateId == null) {
+            waitForRetry(trip, TravelWaitReason.EXIT_UNAVAILABLE, () -> attemptAutomaticPayment(trip));
+            return;
+        }
+        SettlementResult result = payAndExit(trip.sessionId, trip.exitGateId, "CARD");
+        if (!result.gateAllowed()) {
+            String gate = trip.exitGateId;
+            TravelWaitReason reason = !devices.isDeviceOnline("BAR-" + gate) || !devices.isDeviceOnline("CAM-GATE-" + gate)
+                    ? TravelWaitReason.EXIT_UNAVAILABLE : TravelWaitReason.PAYMENT_FAILED;
+            waitForRetry(trip, reason, () -> attemptAutomaticPayment(trip));
+        }
     }
 
     /** Runs events whose simulated deadlines have passed and creates due arrivals. 中文：处理到期事件和新到达车辆。 */
@@ -636,8 +714,8 @@ public final class ScenarioSimulator implements AutoCloseable {
 
     /** Executes queued events in simulated-time order. 中文：按模拟时间顺序执行到期事件。 */
     private void processDueEvents() {
-        // Retry blocked device arrivals once at the current time, never backdate a successful retry.
-        // 中文：受阻入位每个调度周期只重试一次，成功重试使用当前时间而非过去的截止时间。
+        // Retry blocked stage actions once at the current time, never backdate a successful retry.
+        // 中文：受阻阶段任务每个调度周期只重试一次，成功重试使用当前时间而非过去的截止时间。
         for (Trip trip : List.copyOf(tripsBySession.values()))
             if (trip.waitReason != TravelWaitReason.NONE && trip.movementAction != null) trip.movementAction.run();
         Instant target = clock.now();
@@ -677,10 +755,23 @@ public final class ScenarioSimulator implements AutoCloseable {
         for (Trip trip : List.copyOf(tripsBySession.values())) resumeMovement(trip);
     }
 
-    /** Resumes manual/recovered travel only; parking departure and payment remain explicit controls.
-     * 中文：仅续接手动及恢复车辆的行驶；离开停车位和支付仍由原有操作控制。
+    /** Resumes one missing stage task, preserving existing deadlines and blocked retries.
+     * 中文：补齐缺失阶段任务，保留已有截止时间及受阻重试。
      */
     private void resumeMovement(Trip trip) {
+        if (trip.movementAction != null) return;
+        if (trip.automaticSettings != null && trip.stage == TripStage.PARKED) {
+            scheduleAutomaticDeparture(trip);
+            return;
+        }
+        if (trip.automaticSettings != null && trip.stage == TripStage.PAYMENT) {
+            queueMovement(trip, clock.now(), () -> attemptAutomaticPayment(trip));
+            return;
+        }
+        if (trip.automaticSettings != null && trip.stage == TripStage.DEPARTING && trip.exitGateId == null) {
+            scheduleExit(trip.entry.plate(), false, trip.actualSpaceId, trip.automaticSettings);
+            return;
+        }
         if (trip.movementEndsAt != null || trip.stage != TripStage.ASSIGNED && trip.stage != TripStage.DEPARTING) return;
         boolean entry = trip.stage == TripStage.ASSIGNED;
         int minutes = entry ? trip.entryTravelMinutes : trip.exitTravelMinutes;
